@@ -8,7 +8,7 @@
   let url=new URL(film.file,location.href),parts=film.parts,warm=parts.findIndex(p=>p[1]>=6);
   const state={size:film.bytes,startBytes:parts[warm][0],received:0,seconds:0,
     goal:parts[warm][1],native:false,ready:false};
-  const publish=()=>window.dispatchEvent(new Event('stage-film-progress'));
+  const publish=()=>window.dispatchEvent(new Event('track-resource-progress'));
   const selection=(async()=>{
     if(film!==formats[0]||!navigator.mediaCapabilities?.decodingInfo)return;
     const result=await navigator.mediaCapabilities.decodingInfo({type:'media-source',video:{
@@ -117,6 +117,7 @@
       const pos=video.currentTime||0;
       for(let i=1;i<parts.length;i++){
         if(parts[i][1]<=pos+.001)continue;
+        if(video.paused&&!video.seeking&&pos<.01&&i>warm)break;
         if(i>1&&parts[i-1][1]>=pos+18)break;
         if(!loaded.has(i))return i;
       }

@@ -7,11 +7,37 @@ let revisedUI;
 const C=M.colors,INK='#171827',PAPER='#fff5e8',TINT=['#ffe64d','#36d8fa'],beat=60/M.chart.bpm;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},mod=(x,n)=>(x%n+n)%n;
 let ready=false,loading=null,atlas,logo,settings={downscroll:false,scrollSpeed:870},lastClock=0,lastSync=0,playPending=false;
+const bands=new Map(),bandList=root.FNF_ART_BANDS;
+const artState=track.artDownload={loaded:0,total:bandList.length,bytes:0,size:bandList.reduce((n,b)=>n+b.bytes,0)};
+function imageFile(url){
+ return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('无法读取角色画面'));im.src=url;});
+}
+let bandTask;
+function loadBands(){
+ if(bandTask)return bandTask;
+ const missing=bandList.filter(b=>!bands.has(b.y));
+ let next=0;
+ async function worker(){
+  while(next<missing.length){
+   const b=missing[next++],im=await imageFile(b.url);
+   bands.set(b.y,{im,top:b.top});artState.loaded++;artState.bytes+=b.bytes;
+   window.dispatchEvent(new Event('track-resource-progress'));
+  }
+ }
+ bandTask=Promise.allSettled([worker(),worker(),worker()]).then(async results=>{
+  if(results.some(r=>r.status==='rejected')){
+   atlas=await imageFile('assets/song03/atlas.png');
+   artState.loaded=artState.total;artState.bytes=artState.size;
+   window.dispatchEvent(new Event('track-resource-progress'));
+  }
+ }).catch(e=>{bandTask=null;throw e;});
+ return bandTask;
+}
 const stage=document.createElement('video');stage.preload='auto';stage.muted=true;stage.defaultMuted=true;stage.playsInline=true;stage.setAttribute('playsinline','');stage.disablePictureInPicture=true;
 function loadVideo(){return root.StageFilm.load(stage);}
 function loadArt(){if(!loading)loading=Promise.all([new Promise((resolve,reject)=>{
  revisedUI=new Image();revisedUI.onload=resolve;revisedUI.onerror=()=>reject(Error('第三首箭头与头像载入失败'));revisedUI.src='assets/song03/readable-ui-01.png?v=palette03';
-}),new Promise((resolve,reject)=>{atlas=new Image();atlas.onload=resolve;atlas.onerror=()=>reject(Error('第三首角色素材缺失'));atlas.src='assets/song03/atlas.png';}),new Promise((resolve,reject)=>{logo=new Image();logo.onload=resolve;logo.onerror=reject;logo.src='assets/song03/logo.png';}),loadVideo()]).then(()=>{ready=true;}).catch(e=>{loading=null;throw e;});return loading;}
+}),loadBands(),new Promise((resolve,reject)=>{logo=new Image();logo.onload=resolve;logo.onerror=reject;logo.src='assets/song03/logo.png';}),loadVideo()]).then(()=>{ready=true;}).catch(e=>{loading=null;throw e;});return loading;}
 function seek(t){if(!stage.seeking&&stage.readyState>=1&&Math.abs(stage.currentTime-t)>.025)stage.currentTime=t;}
 function pauseStage(){if(!stage.paused)stage.pause();stage.playbackRate=1;}
 function transport(t,playing){
@@ -23,7 +49,13 @@ function transport(t,playing){
  if(!stage.seeking)stage.playbackRate=clamp(1+drift*.72,.94,1.06);
 }
 function find(arr,t,get){let l=0,r=arr.length;while(l<r){const m=(l+r)>>>1;if(get(arr[m])<=t)l=m+1;else r=m;}return l-1;}
-function spr(ctx,k,x,y,w=null,h=null){const region=revisedSprites[k]||A[k], image=revisedSprites[k]?revisedUI:atlas;if(region&&image)ctx.drawImage(image,...region,Math.round(x),Math.round(y),w??region[2],h??region[3]);}
+function spr(ctx,k,x,y,w=null,h=null){
+ const region=revisedSprites[k]||A[k];if(!region)return;
+ const band=!revisedSprites[k]&&bands.get(region[1]);
+ const image=revisedSprites[k]?revisedUI:band?band.im:atlas;
+ if(image)ctx.drawImage(image,region[0],region[1]-(band?band.top:0),region[2],region[3],
+  Math.round(x),Math.round(y),w??region[2],h??region[3]);
+}
 function cen(ctx,k,x,y,w=null,h=null){const a=A[k];if(!a)return;w=w??a[2];h=h??a[3];spr(ctx,k,x-w/2,y-h/2,w,h);}
 function rect(ctx,x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
 function round(ctx,x,y,w,h,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}

@@ -333,7 +333,7 @@ async function restoreCachedTrack(){
   else slot.cacheChecked=false;
  }catch{}
 }
-window.addEventListener('stage-film-progress',()=>{if(TRACK==='03'&&phase==='menu'&&menuPage==='song')showPreparation();});
+window.addEventListener('track-resource-progress',()=>{if(TRACK==='03'&&phase==='menu'&&menuPage==='song')showPreparation();});
 const mb=n=>(n/1e6).toFixed(2);
 function showPreparation(){
  const visible=phase==='menu'&&menuPage==='song'&&!ready&&!!(preparation||preparationError);
@@ -359,8 +359,10 @@ function showPreparation(){
  const detail=$('load-video-detail');detail.hidden=!video;
  if(video)detail.textContent='舞台视频　'+(video.ready?'开场已就绪':video.native?
     '已缓冲 '+video.seconds.toFixed(1)+' 秒':'开场 '+mb(video.received)+' / '+mb(video.startBytes)+' MB')+' · 全片 '+mb(video.size)+' MB';
- status.textContent=preparationError||[['谱面',prepGroups.chart],['画面',prepGroups.scene&&prepGroups.ui],['音效',prepGroups.effects]]
-   .map(([name,done])=>name+(done?' ✓':' …')).join('　');
+ const art=video&&FNFTrackMenu.tracks['03'].artDownload;
+ const picture=prepGroups.scene&&prepGroups.ui?'画面 ✓':art&&art.loaded<art.total?
+   '角色图 '+art.loaded+'/'+art.total+' 张':'画面 …';
+ status.textContent=preparationError||['谱面'+(prepGroups.chart?' ✓':' …'),picture,'音效'+(prepGroups.effects?' ✓':' …')].join('　');
  status.classList.toggle('error',!!preparationError);
  $('retry').hidden=!visible||!preparationError;
 }
