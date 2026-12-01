@@ -334,7 +334,42 @@ async function restoreCachedTrack(){
  }catch{}
 }
 window.addEventListener('track-resource-progress',()=>{if(TRACK==='03'&&phase==='menu'&&menuPage==='song')showPreparation();});
-const mb=n=>(n/1e6).toFixed(2);
+const finishedFiles=new Set();
+const basePath=new URL('.',location.href).href;
+function recordFiles(entries){
+ for(const r of entries){
+  if(r.name.startsWith(basePath)&&(!r.responseStatus||r.responseStatus<400)&&r.decodedBodySize>0){
+   finishedFiles.add(r.name.slice(basePath.length).split('?')[0]);
+  }
+ }
+}
+recordFiles(performance.getEntriesByType('resource'));
+if(typeof PerformanceObserver==='function'){
+ const observer=new PerformanceObserver(list=>{
+  recordFiles(list.getEntries());
+  if(preparation&&phase==='menu'&&menuPage==='song')showPreparation();
+ });
+ observer.observe({entryTypes:['resource']});
+}
+function loadAmounts(){
+ const soundSize=Number(audio.element.dataset.bytes)||0;
+ let total=soundSize,done=prepGroups.audio?soundSize:Math.min(soundSize,audio.downloadReceived||0);
+ const groups={...TRACK_LOAD_FILES.common,...TRACK_LOAD_FILES[TRACK]};
+ for(const [group,files] of Object.entries(groups)){
+  for(const [file,bytes] of Object.entries(files)){
+   total+=bytes;
+   if(prepGroups[group]||finishedFiles.has(file))done+=bytes;
+  }
+ }
+ if(TRACK==='03'){
+  const film=StageFilm.state;
+  total+=film.startBytes+FNF_ART_BANDS.reduce((n,b)=>n+b.bytes,0);
+  done+=film.ready?film.startBytes:film.native?
+    film.startBytes*Math.min(1,film.seconds/film.goal):Math.min(film.received,film.startBytes);
+  done+=FNFTrackMenu.tracks['03'].artDownload?.bytes||0;
+ }
+ return {done:Math.min(done,total),total};
+}
 function showPreparation(){
  const visible=phase==='menu'&&menuPage==='song'&&!ready&&!!(preparation||preparationError);
  const dl=$('download-start'),hadFocus=dl===document.activeElement||$('retry')===document.activeElement;
@@ -343,27 +378,18 @@ function showPreparation(){
  $('play-modes').hidden=!ready;
  if(ready&&hadFocus&&menuPage==='song')$('start').focus({preventScroll:true});
  $('load-strip').hidden=!visible;
- const total=audio.downloadTotal||Number(audio.element.dataset.bytes)||0;
- const received=prepGroups.audio?total:Math.max(0,Math.min(total,audio.downloadReceived||0));
- const video=TRACK==='03'?StageFilm.state:null;
- $('download-size').textContent='音乐 '+mb(total)+' MB'+(video?' · 视频 '+mb(video.size)+' MB':'');
+ if(ready){$('asset-progress').value=100;return;}
+ const {done,total}=loadAmounts();
+ $('download-size').textContent='开场约 '+(total/1e6).toFixed(1)+' MB';
  if(!visible)return;
- const videoFraction=video?(video.ready?1:Math.min(1,video.native?video.seconds/video.goal:video.received/video.startBytes)):0;
- const percent=Math.min(99,Math.floor(100*((total?received/total:0)+videoFraction)/(video?2:1)));
- const meter=$('asset-progress'),status=$('load-status');
- const preparing=total>0&&received===total&&(!video||video.ready)&&!ready;
- if(preparing||preparationError)meter.removeAttribute('value');else meter.value=percent;
- $('load-phase').textContent=preparationError?'歌曲载入':preparing?'资源准备':'开演准备';
- $('load-percent').textContent=preparationError?'未完成':preparing?'准备中':percent+'%';
- $('load-audio-detail').textContent='音乐　'+(prepGroups.audio?'已就绪':received===total?'正在解码':mb(received)+' / '+mb(total)+' MB');
- const detail=$('load-video-detail');detail.hidden=!video;
- if(video)detail.textContent='舞台视频　'+(video.ready?'开场已就绪':video.native?
-    '已缓冲 '+video.seconds.toFixed(1)+' 秒':'开场 '+mb(video.received)+' / '+mb(video.startBytes)+' MB')+' · 全片 '+mb(video.size)+' MB';
- const art=video&&FNFTrackMenu.tracks['03'].artDownload;
- const picture=prepGroups.scene&&prepGroups.ui?'画面 ✓':art&&art.loaded<art.total?
-   '角色图 '+art.loaded+'/'+art.total+' 张':'画面 …';
- status.textContent=preparationError||['谱面'+(prepGroups.chart?' ✓':' …'),picture,'音效'+(prepGroups.effects?' ✓':' …')].join('　');
- status.classList.toggle('error',!!preparationError);
+ const percent=Math.min(99,Math.floor(100*done/total));
+ const meter=$('asset-progress');
+ meter.value=percent;
+ const label=preparationError?'加载失败':done>=total?'正在准备开场':'正在加载';
+ if($('load-phase').textContent!==label)$('load-phase').textContent=label;
+ $('load-percent').hidden=!!preparationError;
+ $('load-percent').textContent=percent+'%';
+ meter.setAttribute('aria-valuetext',preparationError?'加载失败，可重试':percent+'%');
  $('retry').hidden=!visible||!preparationError;
 }
 function trackPreparation(slot,name,promise){

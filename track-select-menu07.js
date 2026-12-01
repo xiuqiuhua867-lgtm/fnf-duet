@@ -4,7 +4,7 @@
  const catalog=[
    {id:'01',title:'要举止得体',artist:'情绪 × 星界',cover:'assets/packed/court.webp',stage:'情绪与星界演奏舞台'},
    {id:'02',title:'这样就死掉的话也太没出息了！',artist:'夏色祭 × 百鬼绫目',cover:'assets/song02/cover.png',stage:'夏色祭与百鬼绫目演奏舞台',data:'SONG02_DATA',pixel:true},
-   {id:'03',title:'ねぇねぇねぇ。',artist:'镜音铃 × 初音未来',cover:'assets/song03/cover.png',stage:'镜音铃与初音未来演奏舞台',data:'SONG03_DATA'}
+   {id:'03',title:'呐呐呐',artist:'镜音铃 × 初音未来',cover:'assets/song03/cover.png',stage:'镜音铃与初音未来演奏舞台',data:'SONG03_DATA'}
  ];
  const q=new URLSearchParams(location.search);
  let selected=(catalog.find(t=>t.id===q.get('song'))||catalog[0]).id;

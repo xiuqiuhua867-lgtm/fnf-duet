@@ -45,20 +45,16 @@
 .track-preview .modes .ink-button{transform:rotate(-2deg)}
 .track-preview .modes .line-button{transform:rotate(-1deg);background:var(--paper)}
 .track-preview .modes .line-button:hover{background:var(--acid)}
-#menu-overlay[data-view="song"] .load-strip{position:relative;inset:auto;width:100%;height:100%;align-items:stretch;gap:.6cqw;transform:rotate(-1.4deg)}
-#menu-overlay[data-view="song"] .load-meter{min-width:0;flex:1;width:auto;padding:.19cqw .65cqw .16cqw;background:var(--ink);color:var(--paper);border:1.5px solid var(--ink);box-shadow:.35cqw .35cqw var(--violet);font-size:clamp(8px,.99cqw,16px);display:flex;flex-direction:column;justify-content:center}
-#menu-overlay[data-view="song"] .load-meter-head{gap:.5em;line-height:1.08}
-#menu-overlay[data-view="song"] .load-meter-head strong{font:950 clamp(11px,1.35cqw,23px)/1 "Arial Black",Arial,sans-serif;background:var(--acid);color:var(--ink);padding:.06em .32em;transform:skew(-7deg);min-width:3.6em;text-align:center}
-#menu-overlay[data-view="song"] .load-meter progress{flex:0 0 auto;height:clamp(3px,.36cqw,6px);margin:.14em 0 .12em;background:#504a5d}
-#menu-overlay[data-view="song"] .load-meter progress::-webkit-progress-bar{background:#504a5d}
-#menu-overlay[data-view="song"] .load-meter progress::-webkit-progress-value{background:var(--acid)}
-#menu-overlay[data-view="song"] .load-meter progress::-moz-progress-bar{background:var(--acid)}
-#menu-overlay[data-view="song"] #load-status{font-size:clamp(8px,.9cqw,15px)!important;line-height:1.1;background:transparent;color:var(--paper);font-weight:700;white-space:normal;overflow-wrap:anywhere}
-#menu-overlay[data-view="song"] #retry{background:var(--acid);border:1.5px solid var(--ink);box-shadow:2px 2px var(--ink);padding:.3em .5em;white-space:nowrap;font-weight:900}
-.track-action-slot:has(.load-strip:not([hidden])){height:clamp(68px,7.6cqw,116px)}
-.download-parts{display:grid;gap:.12em;font-size:clamp(11px,1.08cqw,17px);line-height:1.18;font-weight:700;font-variant-numeric:tabular-nums}
-.download-parts span{overflow-wrap:break-word}
-#menu-overlay[data-view="song"] #load-status{margin-top:.12em}
+#menu-overlay[data-view="song"] .load-strip{position:relative;inset:auto;width:100%;height:100%;align-items:stretch;gap:.65cqw;transform:none}
+.track-action-slot:has(.load-strip:not([hidden])){height:clamp(44px,4.6cqw,70px)}
+#menu-overlay[data-view="song"] .load-meter{display:flex;flex:1;min-width:0;width:auto;flex-direction:column;justify-content:center;gap:clamp(5px,.5cqw,8px);margin:0;padding:clamp(7px,.7cqw,12px) clamp(12px,1.1cqw,18px);border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+#menu-overlay[data-view="song"] .load-meter-head{display:flex;align-items:baseline;justify-content:space-between;line-height:1.1;font-size:clamp(12px,1.15cqw,19px);font-weight:750}
+#menu-overlay[data-view="song"] .load-meter-head strong{font:inherit;font-weight:800;font-variant-numeric:tabular-nums}
+#menu-overlay[data-view="song"] .load-meter progress{display:block;flex:none;width:100%;height:clamp(4px,.45cqw,7px);margin:0;background:#d9d1e3}
+#menu-overlay[data-view="song"] .load-meter progress::-webkit-progress-bar{background:#d9d1e3}
+#menu-overlay[data-view="song"] .load-meter progress::-webkit-progress-value{background:#6643a4}
+#menu-overlay[data-view="song"] .load-meter progress::-moz-progress-bar{background:#6643a4}
+#menu-overlay[data-view="song"] #retry{background:var(--acid);border:1.5px solid var(--ink);box-shadow:2px 2px var(--ink);padding:.3em .7em;font-weight:800}
 body[data-local-track="02"][data-scroll="up"] #viewport[data-touch="true"] .transport{top:1%;bottom:auto;left:50%;right:auto;transform:translateX(-50%)}
 body[data-local-track="02"][data-scroll="down"] #viewport[data-touch="true"] .transport{top:auto;bottom:calc(var(--dock) + 4px);left:50%;right:auto;transform:translateX(-50%)}
 @media(max-width:850px){.track-browser{top:17%;bottom:11%;gap:5%;left:5.8%;right:6.4%}.track-heading{margin-bottom:2cqw}.track-list{gap:1.3cqw;padding:1cqw .9cqw 1cqw .45cqw}.track-card{border-width:1.5px;min-height:8.5cqw;gap:1cqw;box-shadow:2px 2px var(--ink)}.track-poster{border-width:2px}.track-preview .modes button{min-height:29px}.track-nav{font-size:9px}.poster-label{border-width:1.5px}}

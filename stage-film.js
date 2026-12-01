@@ -77,7 +77,8 @@
   }
 
   async function nativeLoad(video,at=0){
-    state.native=true;state.size=formats[1].bytes;state.received=0;state.seconds=0;state.ready=false;publish();
+    const start=formats[1].parts.find(p=>p[1]>=6);
+    Object.assign(state,{native:true,size:formats[1].bytes,startBytes:start[0],goal:start[1],received:0,seconds:0,ready:false});publish();
     return new Promise((resolve,reject)=>{
       let timer;
       const cleanup=()=>{clearTimeout(timer);for(const e of ['progress','loadeddata','loadedmetadata','canplay'])video.removeEventListener(e,updated);video.removeEventListener('error',bad);};
