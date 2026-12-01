@@ -55,25 +55,29 @@
     return true;
   }
 
-  // The public host may take much longer than 20 seconds on a slow network.
-  // Time out an idle transfer, resume its received bytes, and cache the
-  // verified complete song before decoding it.
-  async function fetchSong(url, size, sha256, progress) {
-    if (!(size > 0)) return fetchBytes(url);
+  const cloudSongs = {
+    '34fb998bef922bf53092fcbf251123481302616da02cec9ee0e8a80539b3dd58': '01-34fb998bef92.m4a',
+    '8554c449dd75213417654f991734d76f18d46d5e252d563bd64d3c3013c1cae7': '02-8554c449dd75.m4a',
+    'b9b4b11155b0f82356e91a894a258f7a095cd8b7301d18990190a5a1b77fd570': '03-b9b4b11155b0.m4a'
+  };
+  const cloudAudio = 'https://storage.googleapis.com/download/storage/v1/b/fnf-duet-music-3260138c9be549/o/audio%2F';
+
+  async function readSongFile(url, size, sha256, progress, mirror, stop) {
+    if (stop?.aborted) throw new Error('下载已结束');
     const output = new Uint8Array(size);
-    const endAt = performance.now()+120000;
     let received = 0, attempts = 0;
     progress(0,size);
     while (received < size) {
+      if (stop?.aborted) throw new Error('下载已结束');
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const cancel=()=>controller?.abort();
+      stop?.addEventListener('abort',cancel,{once:true});
       try {
-        const budget = Math.min(15000,endAt-performance.now());
-        if (budget <= 0) throw new Error('乐曲下载超时');
         const response = await deadline(fetch(url,{
-          credentials:'same-origin',
+          credentials:mirror?'omit':'same-origin',priority:'high',
           ...(controller?{signal:controller.signal}:{}),
           ...(received?{headers:{Range:'bytes='+received+'-'}}:{})
-        }),budget,'乐曲连接超时');
+        }),15000,'乐曲连接超时');
         if (response.status === 206) {
           const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range')||'');
           if (!range || Number(range[1])!==received || Number(range[3])!==size) throw new Error('音频续传范围不符');
@@ -87,25 +91,59 @@
         if (response.body?.getReader) {
           const reader = response.body.getReader();
           for (;;) {
-            const wait = Math.min(12000,endAt-performance.now());
-            if (wait <= 0) throw new Error('乐曲下载超时');
-            const {done,value} = await deadline(reader.read(),wait,'乐曲下载中断');
+            const {done,value} = await deadline(reader.read(),12000,'乐曲下载中断');
             if (done) break;
             append(value);
           }
         } else {
-          const wait = endAt-performance.now();
-          if (wait<=0) throw new Error('乐曲下载超时');
-          append(new Uint8Array(await deadline(response.arrayBuffer(),wait,'乐曲下载超时')));
+          append(new Uint8Array(await deadline(response.arrayBuffer(),mirror?20000:120000,'乐曲下载超时')));
         }
         if (received < size) throw new Error('乐曲下载不完整');
       } catch (error) {
         attempts++;
-        if (!received||attempts>=4||performance.now()>=endAt) throw error;
-      } finally { controller?.abort(); }
+        if (stop?.aborted||mirror||!received||attempts>=4) throw error;
+      } finally { stop?.removeEventListener('abort',cancel);controller?.abort(); }
     }
     const bytes=output.buffer;
     if (!await validSong(bytes,size,sha256)) throw new Error('乐曲文件校验不符');
+    return bytes;
+  }
+
+  async function downloadWithBackup(mirrorURL,url,size,sha256,progress) {
+    const stop=new AbortController(),counts=[0,0];
+    let wake, previous=0;
+    const waitForBackup=new Promise(resolve=>{wake=resolve;});
+    const note=(side,n)=>{
+      if(stop.signal.aborted)return;
+      counts[side]=n;
+      progress(Math.min(size-1,Math.max(...counts)),size);
+    };
+    // Start the original host if the mirror fails or delivers less than 384 KiB
+    // in a 2.5 s window. An active but slow first route may still win.
+    const timer=setInterval(()=>{
+      if(counts[0]-previous<384*1024)wake();
+      previous=counts[0];
+    },2500);
+    const google=readSongFile(mirrorURL,size,sha256,n=>note(0,n),true,stop.signal)
+      .catch(error=>{note(0,0);wake();throw error;});
+    const original=waitForBackup.then(()=>readSongFile(url,size,sha256,n=>note(1,n),false,stop.signal))
+      .catch(error=>{note(1,0);throw error;});
+    try {
+      const bytes=await Promise.any([google,original]);
+      progress(size,size);
+      return bytes;
+    } finally {
+      clearInterval(timer);stop.abort();wake();
+    }
+  }
+
+  async function fetchSong(url, size, sha256, progress) {
+    if (!(size > 0)) return fetchBytes(url);
+    const file = location.hostname === 'xiuqiuhua867-lgtm.github.io' && cloudSongs[sha256];
+    const bytes=file && typeof AbortController==='function' && typeof Promise.any==='function'
+      ? await downloadWithBackup(cloudAudio+file+'?alt=media',url,size,sha256,progress)
+      : await readSongFile(url,size,sha256,progress,false);
+    // Keep the original cache key, also for downloads completed through the mirror.
     if (typeof caches !== 'undefined'){
       const response=new Response(bytes,{headers:{'Content-Type':'audio/mp4'}});
       void caches.open('fnf-duet-song-'+(sha256||String(size))).then(cache=>cache.put(url,response)).catch(()=>{});
