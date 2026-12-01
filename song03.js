@@ -33,16 +33,20 @@ function loadBands(){
  }).catch(e=>{bandTask=null;throw e;});
  return bandTask;
 }
-const stage=document.createElement('video');stage.preload='auto';stage.muted=true;stage.defaultMuted=true;stage.playsInline=true;stage.setAttribute('playsinline','');stage.disablePictureInPicture=true;
+const stage=document.createElement('video');stage.preload='auto';stage.muted=true;stage.defaultMuted=true;stage.playsInline=true;stage.setAttribute('webkit-playsinline','');stage.disablePictureInPicture=true;
+let stagePlaying=false;
+stage.addEventListener('play',()=>{if(!stagePlaying||root.LOCAL_TRACK!=='03')stage.pause();});
 function loadVideo(){return root.StageFilm.load(stage);}
 function loadArt(){if(!loading)loading=Promise.all([new Promise((resolve,reject)=>{
  revisedUI=new Image();revisedUI.onload=resolve;revisedUI.onerror=()=>reject(Error('第三首箭头与头像载入失败'));revisedUI.src='assets/song03/readable-ui-01.png?v=palette03';
 }),loadBands(),new Promise((resolve,reject)=>{logo=new Image();logo.onload=resolve;logo.onerror=reject;logo.src='assets/song03/logo.png';}),loadVideo()]).then(()=>{ready=true;}).catch(e=>{loading=null;throw e;});return loading;}
 function seek(t){if(!stage.seeking&&stage.readyState>=1&&Math.abs(stage.currentTime-t)>.025)stage.currentTime=t;}
-function pauseStage(){if(!stage.paused)stage.pause();stage.playbackRate=1;}
+function pauseStage(){stagePlaying=false;stage.pause();stage.playbackRate=1;}
 function transport(t,playing){
  if(!ready)return;const target=clamp(t,0,Math.max(0,stage.duration-.016));const jump=Math.abs(target-lastClock)>.30;lastClock=target;
+ if(root.LOCAL_TRACK!=='03'){pauseStage();return;}
  if(!playing||t<0){pauseStage();seek(target);return;}
+ stagePlaying=true;
  let drift=target-stage.currentTime;const now=performance.now();
  if((jump||Math.abs(drift)>.15)&&now-lastSync>100&&!stage.seeking){seek(target);lastSync=now;drift=0;}
  if(stage.paused&&!playPending){playPending=true;stage.play().catch(()=>{}).finally(()=>{playPending=false;});}

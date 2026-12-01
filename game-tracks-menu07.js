@@ -66,6 +66,11 @@ function syncSlot(s){
  if(s!==activeSlot)return;
  ready=s.ready;preparation=s.preparation;preparationError=s.error;prepGroups=s.groups;runtimeError=s.runtimeError;
 }
+function bindTrackView(slot){
+ window.COURT_DATA=slot.datum;
+ window.CourtScene=slot.scene||FNFTrackMenu.tracks['01'].scene;
+ window.FnfUI=slot.ui||FNFTrackMenu.tracks['01'].ui;
+}
 function bindMusic(s){
  const on=(event,fn)=>s.audio.addEventListener(event,()=>{if(s===activeSlot)fn();});
  s.audio.addEventListener('pause',()=>s.scene?.pauseStage?.());
@@ -77,11 +82,10 @@ function bindMusic(s){
 window.selectTrackInPlace=function(id){
  if(phase!=='menu'||menuPage!=='song'||!window.FNFTrackMenu.tracks[id])return false;
  if(id===TRACK)return true;
- persist();CourtScene.pauseStage?.();audio.pause();audio.currentTime=0;pendingMode=null;clearPhysical();setExport(false);
+ persist();activeSlot.scene?.pauseStage?.();audio.pause();audio.currentTime=0;pendingMode=null;clearPhysical();setExport(false);
  sessionToken++;debugTime=null;exportEngine=null;engine=null;lastState=null;highestCombo=0;
  TRACK=id;const s=slots.get(id)||createSlot(id,null);activeSlot=s;audio=s.audio;s.datum=Difficulty.apply(id,'standard');
- window.COURT_DATA=s.datum;window.LOCAL_TRACK=id;
- window.CourtScene=s.scene||FNFTrackMenu.tracks['01'].scene;window.FnfUI=s.ui||FNFTrackMenu.tracks['01'].ui;
+ window.LOCAL_TRACK=id;bindTrackView(s);
  baseScrollSpeed=s.datum?.config.scrollSpeed||870;
  data=s.datum;records=trackRecords(id);syncSlot(s);CourtSounds.selectMusic(audio);audio.volume=settings.music;
  if(data&&s.ui)s.ui.configure({chart:data.chart,config:{...data.config,downscroll:settings.downscroll,scrollSpeed:renderScrollSpeed()}});
@@ -231,7 +235,7 @@ function chooseDifficulty(mode){
  if(phase!=='menu'||menuPage!=='song'||!ready||!Object.hasOwn(Difficulty.tiers,mode)||mode===Difficulty.id)return;
  menuSound('confirmMenu');data=Difficulty.apply(TRACK,mode);window.COURT_DATA=data;activeSlot.datum=data;
  records=trackRecords(TRACK);exportEngine=null;debugTime=null;setExport(false);
- FnfUI.configure({chart:data.chart,config:{...data.config,downscroll:settings.downscroll,scrollSpeed:renderScrollSpeed()}});
+ activeSlot.ui.configure({chart:data.chart,config:{...data.config,downscroll:settings.downscroll,scrollSpeed:renderScrollSpeed()}});
  engine=new FnfJudge(data.chart,data.config,{practice:false,autoplay:false,ghostTapping:false});
  lastState=engine.sample(0);updateBest();paint(0,lastState);
 }
@@ -247,14 +251,14 @@ function settingsForm(){
  $('scroll-speed').value=Math.round(settings.scrollMultiplier*100);$('scroll-speed-value').value=settings.scrollMultiplier.toFixed(2)+'×';
  document.querySelectorAll('[data-bind]').forEach(b=>{b.textContent=keyLabel(settings.keys[Number(b.dataset.bind)]);b.classList.toggle('binding',Number(b.dataset.bind)===bindingLane);});
 }
-function drawCountdown(t){
+function drawCountdown(t,ui){
  if(t < -preRoll()-.001||t>=.34)return null;
  let image,key,age;
  if(t < -2*beat()){key='num3';age=t+preRoll();}
  else if(t < -beat()){key='ready';age=t+2*beat();}
  else if(t<0){key='set';age=t+beat();}
  else{key='go';age=t;}
- image=FnfUI.getExtraImage(key);if(!image)return null;
+ image=ui.getExtraImage(key);if(!image)return null;
  const scale=key==='num3'?2.1:.95;
  const pop=1+.08*Math.exp(-Math.max(0,age)*22);ctx.save();ctx.scale(canvas.width/1920,canvas.height/1080);
  ctx.globalAlpha=key==='go'?Math.max(0,1-age/.34):1;
@@ -262,7 +266,8 @@ function drawCountdown(t){
  return {key,age};
 }
 function paint(t,state,judge=engine,forcedCountdown=null){
- const idle=CourtScene.idle(t);
+ const {scene,ui}=activeSlot;
+ const idle=scene.idle(t);
  function pose(side){const action=judge?judge.activePose(side,Math.max(0,t)):'idle';return action==='idle'?idle:action;}
  currentPoses={joucho:pose(0),sekai:pose(1)};
  const miss=state.lastMiss?.[1];
@@ -271,10 +276,11 @@ function paint(t,state,judge=engine,forcedCountdown=null){
   for(let i=feedback.length-1;i>=0;i--)if(feedback[i].side===1&&feedback[i].type==='hit'){recent=feedback[i];break;}
   if(!recent||recent.seq<miss.seq)currentPoses.sekai='miss';
  }
- CourtScene.transport?.(t,phase==='playing'&&debugTime===null&&judge!==exportEngine&&!audio.paused&&!audio.seeking&&!audioWaiting);
- CourtScene.draw(ctx,t,currentPoses,state);const ui=FnfUI.draw(ctx,Math.max(0,t),data.chart.events,state,canvas.width,canvas.height,true);
+ scene.transport?.(t,phase==='playing'&&debugTime===null&&judge!==exportEngine&&!audio.paused&&!audio.seeking&&!audioWaiting);
+ scene.draw(ctx,t,currentPoses,state);
+ const uiState=ui.draw(ctx,Math.max(0,t),data.chart.events,state,canvas.width,canvas.height,true);
  const countdownTime=forcedCountdown!==null?forcedCountdown:judge===exportEngine?t:phase==='countdown'&&countdownKind==='opening'?t:phase==='playing'&&goStart!==null?now()-goStart:null;
- return {ui,countdown:countdownTime===null?null:drawCountdown(countdownTime)};
+ return {ui:uiState,countdown:countdownTime===null?null:drawCountdown(countdownTime,ui)};
 }
 function consumeFeedback(state){
  const events=state.feedbackEvents||[];
@@ -416,7 +422,7 @@ function prepareAssets(cachedBytes){
   scene.configure(datum.chart);void CourtSounds.warmup(['fnf_loss_sfx','gameOver','gameOverEnd']);void ui.warmSplashes();
   slot.ready=true;slot.runtimeError=null;
   if(slot===activeSlot){
-   data=window.COURT_DATA=datum;window.CourtScene=scene;window.FnfUI=ui;
+   data=datum;bindTrackView(slot);
    ui.configure({chart:datum.chart,config:{...datum.config,downscroll:settings.downscroll,scrollSpeed:renderScrollSpeed()}});
    engine=new FnfJudge(data.chart,data.config,{autoplay:false,practice:false,ghostTapping:false});
    lastState=engine.sample(0);paint(0,lastState);syncSlot(slot);updateBest();
@@ -427,9 +433,13 @@ function prepareAssets(cachedBytes){
  syncSlot(slot);showPreparation();return slot.preparation;
 }
 function start(auto=false,repeat=false,practiceChoice=false){
- if(!ready)return;sessionToken++;audio.pause();audio.currentTime=0;CourtSounds.stop();debugTime=null;setExport(false);clearPhysical();
+ const slot=activeSlot;
+ if(!slot.ready||slot.id!==FNFTrackMenu.selected()||!engine)return;
+ sessionToken++;
+ bindTrackView(slot);CourtSounds.selectMusic(slot.audio);
+ audio.pause();audio.currentTime=0;CourtSounds.stop();debugTime=null;setExport(false);clearPhysical();
  void CourtSounds.unlock();resetMusicWatch();performanceDisplay.resetRound();
- void FnfUI.warmSplashes();
+ void slot.ui.warmSplashes();
  if(!repeat){autoplay=!!auto;practice=!auto&&!!practiceChoice;}
  window.RankLocal?.begin(TRACK,Difficulty.id==='standard'&&!practice&&!autoplay&&!testMode);
  highestCombo=0;feedbackCursor=0;engine.reset({autoplay,practice,ghostTapping:false});
@@ -437,20 +447,24 @@ function start(auto=false,repeat=false,practiceChoice=false){
  overlay(null);updateControls();performanceDisplay.fit();paint(-preRoll(),lastState);CourtSounds.play('intro3',{volume:.85});canvas.focus({preventScroll:true});
 }
 async function beginSong(){
- if(phase!=='countdown')return;const token=sessionToken,resuming=countdownKind==='resume';
+ if(phase!=='countdown')return;
+ const slot=activeSlot,player=slot.audio,token=sessionToken,resuming=countdownKind==='resume';
  if(resuming&&requiredHolds().length){restoreResumePause('长音尚未按住，乐曲仍然暂停。');return;}
  if(resuming)settleResumeKeys();
  phase='starting';updateControls();
  try{
-  if(!resuming||debugTime===null)await audio.play();
-  if(token!==sessionToken||phase!=='starting'){if(!['playing','starting'].includes(phase))audio.pause();return;}
+  if(!resuming||debugTime===null)await player.play();
+  if(token!==sessionToken||phase!=='starting'){
+   if(slot!==activeSlot||!['playing','starting'].includes(phase))player.pause();
+   return;
+  }
   if(resuming&&requiredHolds().length){restoreResumePause('长音尚未按住，乐曲仍然暂停。');return;}
   if(resuming)settleResumeKeys();
   resetMusicWatch();phase='playing';countFrozen=null;goStart=now();CourtSounds.play('introGo',{volume:.85});updateControls();canvas.focus({preventScroll:true});
  }catch(e){
   if(token!==sessionToken)return;
   if(resuming){restoreResumePause('乐曲未能播放，请再点击一次继续。');return;}
-  audio.pause();CourtSounds.stop();phase='paused';pauseFrom='playing';pauseReason='点击继续，允许浏览器播放乐曲。';overlay('pause');updatePauseHint();updateControls();
+  player.pause();CourtSounds.stop();phase='paused';pauseFrom='playing';pauseReason='点击继续，允许浏览器播放乐曲。';overlay('pause');updatePauseHint();updateControls();
  }
 }
 // Neither a paused round nor its continuation countdown may advance scoring.
@@ -488,7 +502,7 @@ function menu(){
 }
 function finish(state){
  if(['failed','retrying','finished'].includes(phase))return;audio.pause();lastState=state;highestCombo=Math.max(highestCombo,state.combo[1]);clearPhysical();
- if(state.failed&&!practice&&!autoplay){phase='failed';failedStart=now();failLoopStarted=false;CourtSounds.stop();if(failureAudioEnabled())CourtSounds.play('fnf_loss_sfx',{volume:.9,channel:'death'});CourtScene.drawGameOver(ctx,0,{phase:'enter'});overlay('gameover');updateControls();return;}
+ if(state.failed&&!practice&&!autoplay){phase='failed';failedStart=now();failLoopStarted=false;CourtSounds.stop();if(failureAudioEnabled())CourtSounds.play('fnf_loss_sfx',{volume:.9,channel:'death'});activeSlot.scene.drawGameOver(ctx,0,{phase:'enter'});overlay('gameover');updateControls();return;}
  phase='finished';CourtSounds.stop();$('result-kicker').textContent=autoplay?'演示结果':Difficulty.label+'成绩';
  const rating=CourtTiming.grade(state.accuracy[1],state.misses[1],autoplay);
  $('result-title').textContent=rating.title;$('result-grade-caption').textContent=rating.caption;document.querySelector('.result-sheet').dataset.grade=rating.key;
@@ -687,10 +701,10 @@ function loop(frameTime){
      if(lastState.failed||lastState.finished)finish(lastState);
     }
    }else if(phase==='failed'){
-    const age=now()-failedStart;CourtScene.drawGameOver(ctx,age,{phase:age<1.25?'enter':'loop'});
+    const age=now()-failedStart;activeSlot.scene.drawGameOver(ctx,age,{phase:age<1.25?'enter':'loop'});
     if(age>=1.25&&!failLoopStarted&&!failurePaused){if(failureAudioEnabled())CourtSounds.play('gameOver',{volume:.72,loop:true,channel:'gameover'});failLoopStarted=true;}
    }else if(phase==='retrying'){
-    const age=now()-retryStart;CourtScene.drawGameOver(ctx,now()-failedStart,{phase:'retry',retryAge:age});if(age>=1.4)start(false,true);
+    const age=now()-retryStart;activeSlot.scene.drawGameOver(ctx,now()-failedStart,{phase:'retry',retryAge:age});if(age>=1.4)start(false,true);
    }
   }
  }catch(e){runtimeError=String(e.message||e);if(['playing','countdown','starting'].includes(phase))pause('演奏暂时中断，请重开后再试。');else if(phase==='calibrating')interruptCalibration();console.error(e);}
