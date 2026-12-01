@@ -328,10 +328,13 @@ async function restoreCachedTrack(){
  try{
   const cached=await slot.audio.readCached();
   if(!cached||slot.ready||slot.preparation)return;
+  if(slot.id==='03'&&!await StageFilm.cachedStart())return;
   if(slot===activeSlot&&phase==='menu'&&menuPage==='song')void prepareAssets(cached);
   else slot.cacheChecked=false;
  }catch{}
 }
+window.addEventListener('stage-film-progress',()=>{if(TRACK==='03'&&phase==='menu'&&menuPage==='song')showPreparation();});
+const mb=n=>(n/1e6).toFixed(2);
 function showPreparation(){
  const visible=phase==='menu'&&menuPage==='song'&&!ready&&!!(preparation||preparationError);
  const dl=$('download-start'),hadFocus=dl===document.activeElement||$('retry')===document.activeElement;
@@ -339,26 +342,25 @@ function showPreparation(){
  dl.disabled=phase!=='menu'||!!preparation||ready;
  $('play-modes').hidden=!ready;
  if(ready&&hadFocus&&menuPage==='song')$('start').focus({preventScroll:true});
- const parts=Object.values(prepGroups),done=parts.filter(Boolean).length;
  $('load-strip').hidden=!visible;
  const total=audio.downloadTotal||Number(audio.element.dataset.bytes)||0;
  const received=prepGroups.audio?total:Math.max(0,Math.min(total,audio.downloadReceived||0));
- const percent=total>0?Math.floor(received*100/total):0;
- $('download-size').textContent=total>0?(total/1000000).toFixed(2)+' MB':'';
+ const video=TRACK==='03'?StageFilm.state:null;
+ $('download-size').textContent='音乐 '+mb(total)+' MB'+(video?' · 视频 '+mb(video.size)+' MB':'');
+ if(!visible)return;
+ const videoFraction=video?(video.ready?1:Math.min(1,video.native?video.seconds/video.goal:video.received/video.startBytes)):0;
+ const percent=Math.min(99,Math.floor(100*((total?received/total:0)+videoFraction)/(video?2:1)));
  const meter=$('asset-progress'),status=$('load-status');
- const preparing=total>0&&received===total&&!ready;
+ const preparing=total>0&&received===total&&(!video||video.ready)&&!ready;
  if(preparing||preparationError)meter.removeAttribute('value');else meter.value=percent;
- $('load-phase').textContent=preparationError?'歌曲载入':preparing?'乐曲准备':'歌曲下载';
+ $('load-phase').textContent=preparationError?'歌曲载入':preparing?'资源准备':'开演准备';
  $('load-percent').textContent=preparationError?'未完成':preparing?'准备中':percent+'%';
- if(preparationError)status.textContent=preparationError;
- else if(preparing){
-  const pending=!prepGroups.audio?'正在解码音乐':!prepGroups.chart?'正在载入谱面':
-   !prepGroups.scene||!prepGroups.ui?'正在载入舞台和界面':!prepGroups.effects?'正在准备音效':'即将就绪';
-  status.textContent=`音频已下载 · ${pending}`;
- }else{
-  const bytes=total>0?`${(received/1000000).toFixed(2)} / ${(total/1000000).toFixed(2)} MB`:'音乐准备中';
-  status.textContent=`${bytes} · 资源 ${done}/${parts.length}`;
- }
+ $('load-audio-detail').textContent='音乐　'+(prepGroups.audio?'已就绪':received===total?'正在解码':mb(received)+' / '+mb(total)+' MB');
+ const detail=$('load-video-detail');detail.hidden=!video;
+ if(video)detail.textContent='舞台视频　'+(video.ready?'开场已就绪':video.native?
+    '已缓冲 '+video.seconds.toFixed(1)+' 秒':'开场 '+mb(video.received)+' / '+mb(video.startBytes)+' MB')+' · 全片 '+mb(video.size)+' MB';
+ status.textContent=preparationError||[['谱面',prepGroups.chart],['画面',prepGroups.scene&&prepGroups.ui],['音效',prepGroups.effects]]
+   .map(([name,done])=>name+(done?' ✓':' …')).join('　');
  status.classList.toggle('error',!!preparationError);
  $('retry').hidden=!visible||!preparationError;
 }
@@ -392,7 +394,7 @@ function prepareAssets(cachedBytes){
    lastState=engine.sample(0);paint(0,lastState);syncSlot(slot);updateBest();
   }
   return true;
- }).catch(e=>{slot.runtimeError=String(e.message||e);slot.error='部分画面或音乐没有载入，请重试。';slot.ready=false;return false;})
+ }).catch(e=>{slot.runtimeError=String(e.message||e);slot.error=e.stageLoad?'舞台视频未载入，请重试。':'部分画面或音乐没有载入，请重试。';slot.ready=false;return false;})
  .finally(()=>{slot.preparation=null;if(slot===activeSlot){syncSlot(slot);showPreparation();updateControls();}});
  syncSlot(slot);showPreparation();return slot.preparation;
 }

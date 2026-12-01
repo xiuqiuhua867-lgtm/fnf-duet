@@ -8,7 +8,7 @@ const C=M.colors,INK='#171827',PAPER='#fff5e8',TINT=['#ffe64d','#36d8fa'],beat=6
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},mod=(x,n)=>(x%n+n)%n;
 let ready=false,loading=null,atlas,logo,settings={downscroll:false,scrollSpeed:870},lastClock=0,lastSync=0,playPending=false;
 const stage=document.createElement('video');stage.preload='auto';stage.muted=true;stage.defaultMuted=true;stage.playsInline=true;stage.setAttribute('playsinline','');stage.disablePictureInPicture=true;
-function loadVideo(){return new Promise((resolve,reject)=>{let timer=setTimeout(()=>finish(Error('第三首的舞台文件载入超时')),25000);const finish=e=>{clearTimeout(timer);stage.removeEventListener('loadeddata',ok);stage.removeEventListener('error',bad);e?reject(e):resolve();};const ok=()=>finish(),bad=()=>finish(Error('无法读取第三首的舞台视频'));stage.addEventListener('loadeddata',ok,{once:true});stage.addEventListener('error',bad,{once:true});stage.src=M.background;stage.load();if(stage.readyState>=2)ok();});}
+function loadVideo(){return root.StageFilm.load(stage);}
 function loadArt(){if(!loading)loading=Promise.all([new Promise((resolve,reject)=>{
  revisedUI=new Image();revisedUI.onload=resolve;revisedUI.onerror=()=>reject(Error('第三首箭头与头像载入失败'));revisedUI.src='assets/song03/readable-ui-01.png?v=palette03';
 }),new Promise((resolve,reject)=>{atlas=new Image();atlas.onload=resolve;atlas.onerror=()=>reject(Error('第三首角色素材缺失'));atlas.src='assets/song03/atlas.png';}),new Promise((resolve,reject)=>{logo=new Image();logo.onload=resolve;logo.onerror=reject;logo.src='assets/song03/logo.png';}),loadVideo()]).then(()=>{ready=true;}).catch(e=>{loading=null;throw e;});return loading;}
