@@ -52,7 +52,7 @@
     try { await exit?.call(document); } catch { /* The browser might have exited first. */ }
     layout();
   }
-  window.PlayScreen = {toggle, enterFromGesture() { if (isTouch()) void enter(true); }};
+  window.PlayScreen = {toggle};
   for (const event of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(event, layout);
   window.visualViewport?.addEventListener('resize', layout);
   coarse.addEventListener?.('change', layout);

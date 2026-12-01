@@ -41,8 +41,7 @@ function idle(t){
 }
 async function load(base='assets/'){
   if(!base.endsWith('/'))base+='/';
-  const im=new Image();im.src=base+'packed/court.webp';
-  await Promise.all([im.decode(),WebArt.load('joucho'),WebArt.load('sekai'),WebArt.load('hud')]);
+  const [im]=await Promise.all([WebArt.image(base+'packed/court.webp'),WebArt.load('joucho'),WebArt.load('sekai'),WebArt.load('hud')]);
   images.background=im;
   for(const i of [0,3,5])images['judge_'+i]=WebArt.surface('judge_'+i);
   configure(root.COURT_DATA?.chart||{});ready=true;return api;

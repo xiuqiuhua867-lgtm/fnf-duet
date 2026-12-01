@@ -6,7 +6,7 @@
  const W=1920,H=1080,G=4,ROOTS=[608,1312],roles=['matsuri','ayame'],dirs=['left','down','up','right'],beat=60/M.chart.bpm;
  const time=M.scene, assets={}, pal=M.palette, A=M.frames;
  let loadPromise=null,ready=false,hud={offset:0,feet:[776,776],visible:true},setting={downscroll:false,scrollSpeed:870};
- function image(name,file){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{assets[name]=im;resolve();};im.onerror=()=>reject(Error('缺少第二首歌素材：'+file));im.src='assets/song02/'+file;});}
+ async function image(name,file){assets[name]??=await WebArt.image('assets/song02/'+file);}
  function loadAssets(){if(!loadPromise)loadPromise=Promise.all(Object.entries(M.images).map(([n,p])=>image(n,p))).then(()=>{ready=true;}).catch(e=>{loadPromise=null;throw e;});return loadPromise;}
  function sprite(ctx,n,x,y,scale=1,scaleY=scale){const r=A[n];if(!r)return;ctx.drawImage(assets.atlas,...r,Math.round(x),Math.round(y),Math.round(r[2]*scale),Math.round(r[3]*scaleY));}
  function centered(ctx,n,x,y,scale=1){const r=A[n];if(r)sprite(ctx,n,x-r[2]*scale/2,y-r[3]*scale/2,scale);}

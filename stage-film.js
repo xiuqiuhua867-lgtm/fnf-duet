@@ -76,13 +76,19 @@
     }
   }
 
+  let stopNative;
   async function nativeLoad(video,at=0){
     const start=formats[1].parts.find(p=>p[1]>=6);
     Object.assign(state,{native:true,size:formats[1].bytes,startBytes:start[0],goal:start[1],received:0,seconds:0,ready:false});publish();
     return new Promise((resolve,reject)=>{
       let timer;
-      const cleanup=()=>{clearTimeout(timer);for(const e of ['progress','loadeddata','loadedmetadata','canplay'])video.removeEventListener(e,updated);video.removeEventListener('error',bad);};
+      const cleanup=()=>{
+        stopNative=null;clearTimeout(timer);
+        for(const e of ['progress','loadeddata','loadedmetadata','canplay'])video.removeEventListener(e,updated);
+        video.removeEventListener('error',bad);
+      };
       const bad=()=>{cleanup();reject(Error('舞台视频未载入，请重试。'));};
+      stopNative=bad;
       const updated=()=>{
         if(video.buffered.length)state.seconds=video.buffered.end(0);
         clearTimeout(timer);timer=setTimeout(bad,45000);
@@ -96,6 +102,7 @@
     });
   }
 
+  let stopStream;
   async function stream(video){
     const media=new Media(), objectURL=URL.createObjectURL(media);
     const loaded=new Set();
@@ -106,6 +113,7 @@
       for(const e of ['timeupdate','seeking','playing'])video.removeEventListener(e,pump);
       video.removeEventListener('error',fallback);URL.revokeObjectURL(objectURL);
     }
+    stopStream=retire;
     async function fallback(){
       if(retired)return;
       const at=video.currentTime||0;
@@ -136,10 +144,12 @@
           if(retired)return;
           source.appendBuffer(bytes);
           await until(source,'updateend','error',12000,'视频画面无法解码');
+          if(retired)return;
           loaded.add(i);
           if(i<=warm){state.received=parts[i][0];state.seconds=parts[i][1];publish();}
           if(i===warm&&!state.ready){
             if(video.readyState<2)await until(video,'loadeddata','error',12000,'视频首帧未就绪');
+            if(retired)return;
             state.ready=true;publish();resolveReady();
           }
         }
@@ -167,5 +177,12 @@
     }).catch(e=>{task=null;e.stageLoad=true;throw e;});
     return task;
   }
-  window.StageFilm={state,load,cachedStart};
+  function release(video){
+    stopStream?.();stopStream=null;
+    stopNative?.();
+    task=null;
+    Object.assign(state,{native:false,size:film.bytes,startBytes:parts[warm][0],goal:parts[warm][1],received:0,seconds:0,ready:false});
+    video.removeAttribute('src');video.load();
+  }
+  window.StageFilm={state,load,cachedStart,release};
 })();

@@ -57,7 +57,7 @@ function createSlot(id,player){
   Object.assign(element.dataset,{src:spec.audio.file,bytes:String(spec.audio.bytes),sha256:spec.audio.sha256});
   player=CourtSounds.createMusic(element);
  }
- const slot={id,audio:player,datum:spec.data,ui:spec.ui,scene:spec.scene,ready:false,preparation:null,error:'',runtimeError:null,groups:groups(),cacheChecked:false};
+ const slot={id,audio:player,datum:spec.data,ui:spec.ui,scene:spec.scene,ready:false,preparation:null,error:'',runtimeError:null,groups:groups(),cacheChecked:false,resumeStage:false};
  slots.set(id,slot);bindMusic(slot);return slot;
 }
 let activeSlot=createSlot(TRACK,audio);
@@ -71,6 +71,13 @@ function bindTrackView(slot){
  window.CourtScene=slot.scene||FNFTrackMenu.tracks['01'].scene;
  window.FnfUI=slot.ui||FNFTrackMenu.tracks['01'].ui;
 }
+function releaseStage(slot){
+ if(!slot.ready||!slot.scene?.releaseStage)return;
+ slot.scene.releaseStage();
+ slot.ready=false;
+ slot.cacheChecked=false;
+ slot.resumeStage=true;
+}
 function bindMusic(s){
  const on=(event,fn)=>s.audio.addEventListener(event,()=>{if(s===activeSlot)fn();});
  s.audio.addEventListener('pause',()=>s.scene?.pauseStage?.());
@@ -82,7 +89,7 @@ function bindMusic(s){
 window.selectTrackInPlace=function(id){
  if(phase!=='menu'||menuPage!=='song'||!window.FNFTrackMenu.tracks[id])return false;
  if(id===TRACK)return true;
- persist();activeSlot.scene?.pauseStage?.();audio.pause();audio.currentTime=0;pendingMode=null;clearPhysical();setExport(false);
+ persist();activeSlot.scene?.pauseStage?.();releaseStage(activeSlot);audio.pause();audio.currentTime=0;pendingMode=null;clearPhysical();setExport(false);
  sessionToken++;debugTime=null;exportEngine=null;engine=null;lastState=null;highestCombo=0;
  TRACK=id;const s=slots.get(id)||createSlot(id,null);activeSlot=s;audio=s.audio;s.datum=Difficulty.apply(id,'standard');
  window.LOCAL_TRACK=id;bindTrackView(s);
@@ -333,8 +340,8 @@ async function restoreCachedTrack(){
  slot.cacheChecked=true;
  try{
   const cached=await slot.audio.readCached();
-  if(!cached||slot.ready||slot.preparation)return;
-  if(slot.id==='03'&&!await StageFilm.cachedStart())return;
+  if((!cached&&!slot.resumeStage)||slot.ready||slot.preparation)return;
+  if(slot.id==='03'&&!slot.resumeStage&&!await StageFilm.cachedStart())return;
   if(slot===activeSlot&&phase==='menu'&&menuPage==='song')void prepareAssets(cached);
   else slot.cacheChecked=false;
  }catch{}
@@ -391,7 +398,7 @@ function showPreparation(){
  const percent=Math.min(99,Math.floor(100*done/total));
  const meter=$('asset-progress');
  meter.value=percent;
- const label=preparationError?'加载失败':done>=total?'正在准备开场':'正在加载';
+ const label=preparationError|| (done>=total?'正在准备开场':'正在加载');
  if($('load-phase').textContent!==label)$('load-phase').textContent=label;
  $('load-percent').hidden=!!preparationError;
  $('load-percent').textContent=percent+'%';
@@ -407,7 +414,7 @@ function prepareAssets(cachedBytes){
  const slot=activeSlot;
  if(slot.ready)return Promise.resolve(true);
  if(slot.preparation)return slot.preparation;
- slot.error='';slot.groups=groups();
+ slot.error='';slot.groups=groups();slot.resumeStage=false;
  slot.audio.downloadProgress=null;slot.audio.downloadReceived=0;
  slot.preparation=Promise.resolve().then(async()=>{
   const player=slot.audio;
@@ -426,9 +433,13 @@ function prepareAssets(cachedBytes){
    ui.configure({chart:datum.chart,config:{...datum.config,downscroll:settings.downscroll,scrollSpeed:renderScrollSpeed()}});
    engine=new FnfJudge(data.chart,data.config,{autoplay:false,practice:false,ghostTapping:false});
    lastState=engine.sample(0);paint(0,lastState);syncSlot(slot);updateBest();
-  }
+  }else releaseStage(slot);
   return true;
- }).catch(e=>{slot.runtimeError=String(e.message||e);slot.error=e.stageLoad?'舞台视频未载入，请重试。':'部分画面或音乐没有载入，请重试。';slot.ready=false;return false;})
+ }).catch(e=>{
+  slot.runtimeError=String(e.message||e);
+  slot.error=e.stageLoad?'视频加载失败':e.artLoad?'画面加载失败':e.chartLoad?'谱面加载失败':'加载失败';
+  slot.ready=false;return false;
+ })
  .finally(()=>{slot.preparation=null;if(slot===activeSlot){syncSlot(slot);showPreparation();updateControls();}});
  syncSlot(slot);showPreparation();return slot.preparation;
 }
@@ -641,7 +652,6 @@ window.addEventListener('pointercancel',liftTouch);
 function startPerformance(asPractice){
  if(phase!=='menu'||menuPage!=='song'||!ready)return;
  void CourtSounds.unlock();
- window.PlayScreen.enterFromGesture();
  if(ready){pendingMode=null;start(false,false,asPractice);return;}
  pendingMode=asPractice;
  void prepareAssets().then(ok=>{

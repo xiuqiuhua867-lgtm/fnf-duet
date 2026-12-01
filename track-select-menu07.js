@@ -15,8 +15,11 @@
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{
-   const script=document.createElement('script');script.src=file+(file==='song03.js'?'?v=track-view01':'?v=webperf04');
-   script.onload=resolve;script.onerror=()=>{script.remove();scripts.delete(file);reject(Error('曲目文件载入失败：'+file));};
+   const script=document.createElement('script');
+   script.src=file+(file==='song02-menu07.js'||file==='song03.js'?'?v=mobile-inline01':'?v=webperf04');
+   const fail=()=>{clearTimeout(timer);script.remove();scripts.delete(file);reject(Object.assign(Error('曲目文件载入失败'),{chartLoad:true}));};
+   const timer=setTimeout(fail,35000);
+   script.onload=()=>{clearTimeout(timer);resolve();};script.onerror=fail;
    document.head.appendChild(script);
   }));
   return scripts.get(file);
