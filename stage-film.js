@@ -27,11 +27,6 @@
   }
   const key=i=>url.href+'?part='+i;
   const store=()=>window.caches?caches.open(cacheName).catch(()=>null):Promise.resolve(null);
-  async function cachedStart(){
-    await selection;
-    const cache=await store();
-    return !!cache&&(await Promise.all(parts.slice(0,warm+1).map((_,i)=>cache.match(key(i))))).every(Boolean);
-  }
   async function valid(bytes,i){
     if(bytes.byteLength!==parts[i][0]-(i?parts[i-1][0]:0))return false;
     if(!window.crypto?.subtle)return true;
@@ -184,5 +179,5 @@
     Object.assign(state,{native:false,size:film.bytes,startBytes:parts[warm][0],goal:parts[warm][1],received:0,seconds:0,ready:false});
     video.removeAttribute('src');video.load();
   }
-  window.StageFilm={state,load,cachedStart,release};
+  window.StageFilm={state,load,release};
 })();

@@ -341,7 +341,6 @@ async function restoreCachedTrack(){
  try{
   const cached=await slot.audio.readCached();
   if((!cached&&!slot.resumeStage)||slot.ready||slot.preparation)return;
-  if(slot.id==='03'&&!slot.resumeStage&&!await StageFilm.cachedStart())return;
   if(slot===activeSlot&&phase==='menu'&&menuPage==='song')void prepareAssets(cached);
   else slot.cacheChecked=false;
  }catch{}
