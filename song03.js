@@ -9,6 +9,12 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x);return 
 let ready=false,loading=null,atlas,logo,settings={downscroll:false,scrollSpeed:870},lastClock=0,lastSync=0,playPending=false;
 const bands=new Map(),bandList=root.FNF_ART_BANDS;
 const artState=track.artDownload={loaded:0,total:bandList.length,bytes:0,size:bandList.reduce((n,b)=>n+b.bytes,0)};
+function loadStageImage(url){
+ const name=url.slice(url.lastIndexOf('/')+1).split('?')[0];
+ const mirror=location.hostname==='xiuqiuhua867-lgtm.github.io'?
+  'https://storage.googleapis.com/download/storage/v1/b/fnf-duet-music-3260138c9be549/o/art03%2F'+name+'?alt=media':null;
+ return WebArt.image(url,mirror);
+}
 let bandTask;
 function loadBands(){
  if(bandTask)return bandTask;
@@ -16,7 +22,7 @@ function loadBands(){
  let next=0;
  async function worker(){
   while(next<missing.length){
-   const b=missing[next++],im=await WebArt.image(b.url);
+   const b=missing[next++],im=await loadStageImage(b.url);
    bands.set(b.y,{im,top:b.top});artState.loaded++;artState.bytes+=b.bytes;
    window.dispatchEvent(new Event('track-resource-progress'));
   }
@@ -58,9 +64,9 @@ function loadVideo(){
 }
 function loadArt(){
  if(!loading)loading=Promise.all([
-  WebArt.image('assets/song03/readable-ui-01.png?v=palette03').then(image=>{revisedUI=image;}),
+  loadStageImage('assets/song03/readable-ui-01.png?v=palette03').then(image=>{revisedUI=image;}),
   loadBands(),
-  WebArt.image('assets/song03/logo.png').then(image=>{logo=image;})
+  loadStageImage('assets/song03/logo.png').then(image=>{logo=image;})
  ]).catch(e=>{loading=null;throw e;});
  return Promise.all([loading,loadVideo()]).then(()=>{ready=true;});
 }
