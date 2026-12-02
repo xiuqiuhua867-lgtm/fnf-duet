@@ -137,24 +137,9 @@ function updateControls(){
 function canHoldKeys(){return ['playing','paused'].includes(phase)||(['countdown','starting'].includes(phase)&&countdownKind==='resume');}
 function menuSound(name){CourtSounds.play(name,{volume:.65});}
 const releaseDialog=$('release-note'), releaseOpen=$('release-open');
-const releaseKey='fnf-release-note', releaseVersion=releaseDialog.dataset.release;
 const reduceReleaseMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const releaseOpenMs=350, releaseCloseMs=250;
-const releaseFlags=new Set();
-let releaseMotion=null, accountReleasePending=false;
-function hasReleaseFlag(key){
- if(releaseFlags.has(key))return true;
- for(const storage of ['localStorage','sessionStorage']){
-  try{if(window[storage].getItem(key)===releaseVersion)return true;}catch{}
- }
- return false;
-}
-function setReleaseFlag(key){
- releaseFlags.add(key);
- for(const storage of ['localStorage','sessionStorage']){
-  try{window[storage].setItem(key,releaseVersion);return;}catch{}
- }
-}
+let releaseMotion=null;
 function startReleaseMotion(closing=false){
  const origin=releaseOpen.getBoundingClientRect(), panel=releaseDialog.getBoundingClientRect();
  const dx=origin.left+origin.width/2-panel.left-panel.width/2;
@@ -176,14 +161,12 @@ function startReleaseMotion(closing=false){
   releaseMotion.cancel();releaseMotion=null;
  };
 }
-function openRelease(manual){
+function openRelease(){
  if(releaseDialog.open)return;
  releaseDialog.removeAttribute('data-closing');
  releaseDialog.showModal();
- setReleaseFlag(releaseKey);
  if(!reduceReleaseMotion.matches&&releaseDialog.animate)startReleaseMotion();
- if(manual||CourtSounds.canPlayImmediately||navigator.userActivation?.isActive)
-  CourtSounds.play('confirmMenu',{volume:.65,channel:'release-note'});
+ CourtSounds.play('confirmMenu',{volume:.65,channel:'release-note'});
 }
 function closeRelease(event){
  event.preventDefault();
@@ -198,26 +181,7 @@ function closeRelease(event){
  releaseMotion.playbackRate=-releaseOpenMs/releaseCloseMs;
  releaseMotion.play();
 }
-function showUnreadRelease(withSound=false){
- const present=()=>{
-  if(phase!=='menu'||$('rank-dialog').open)return;
-  if(!accountReleasePending&&hasReleaseFlag(releaseKey)){if(withSound)menuSound('cancelMenu');return;}
-  accountReleasePending=false;openRelease(false);
- };
- if(navigator.locks)void navigator.locks.request(releaseKey,present).catch(present);
- else present();
-}
-// Credit the anonymous viewing on this browser to the first account that signs in.
-window.addEventListener('account-release-receipt',event=>{
- const assignedKey=releaseKey+'-assigned';
- const inherit=hasReleaseFlag(releaseKey)&&!hasReleaseFlag(assignedKey);
- if(event.detail.first&&!inherit){
-  if(phase==='menu'||phase==='finished')openRelease(false);
-  else accountReleasePending=true;
- }else setReleaseFlag(releaseKey);
- setReleaseFlag(assignedKey);
-});
-releaseOpen.onclick=()=>openRelease(true);
+releaseOpen.onclick=openRelease;
 releaseDialog.querySelector('form').addEventListener('submit',closeRelease);
 releaseDialog.addEventListener('cancel',closeRelease);
 releaseDialog.addEventListener('close',()=>{
@@ -231,8 +195,7 @@ function showMenuPage(view,withSound=true){
   void restoreCachedTrack();
  }
  showPreparation();$(view==='song'?'track'+TRACK:'freeplay').focus({preventScroll:true});if(view==='song'){window.refreshTrackList?.();$('track'+TRACK).scrollIntoView({block:'nearest'});}
- if(view==='home')showUnreadRelease(withSound);
- else if(withSound)menuSound('confirmMenu');
+ if(withSound)menuSound(view==='home'?'cancelMenu':'confirmMenu');
 }
 function updateBest(){
  const r=records[Difficulty.id],el=$('best-score');el.hidden=false;
@@ -731,5 +694,5 @@ if(testMode){window.CourtGame={debug:{
  renderGameOverAt(elapsed,options={phase:'loop'}){if(!ready)throw new Error('Not ready');setExport(true);return CourtScene.drawGameOver(ctx,elapsed,options);}
 }};}
 CourtSounds.load(window.FNF_EXTRA_ASSETS,'assets/extra/');
-applySettings();settingsForm();updateBest();overlay('menu');updateControls();showPreparation();if(new URLSearchParams(location.search).get('view')==='select')showMenuPage('song',false);showUnreadRelease();
+applySettings();settingsForm();updateBest();overlay('menu');updateControls();showPreparation();if(new URLSearchParams(location.search).get('view')==='select')showMenuPage('song',false);
 })();

@@ -2,19 +2,6 @@
   'use strict';
   const $=id=>document.getElementById(id),dialog=$('rank-dialog');
   let round=null,completed=null,account=null,authMode='login',song='total',afterAuth=false,busy=false,boardSeq=0;
-  let checkedNotice=null,pendingNotice=null;
-  async function syncAccountNotice(){
-    const player=account?.nickname;
-    if(!player||checkedNotice===player||pendingNotice===player)return;
-    pendingNotice=player;
-    try{
-      const receipt=await api('notice/claim',{release:$('release-note').dataset.release});
-      if(account?.nickname!==player||typeof receipt.first!=='boolean')return;
-      checkedNotice=player;
-      window.dispatchEvent(new CustomEvent('account-release-receipt',{detail:receipt}));
-    }catch{/* A notice-service interruption must not interrupt score uploads. Retry on the next account action. */}
-    finally{if(pendingNotice===player)pendingNotice=null;}
-  }
   const message=t=>{$('rank-message').textContent=t||'';};
   const resultMessage=t=>{$('rank-result-status').hidden=!t;$('rank-result-status').textContent=t||'';};
   const time=t=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).format(t);
@@ -82,16 +69,16 @@
     finish(eligible,result){if(!eligible||!round){round=null;return;}completed={...round,result};round=null;$('rank-submit').hidden=false;$('rank-submit').disabled=false;},
     abandon(){round=null;completed=null;afterAuth=false;}
   };
-  $('rank-open').onclick=async()=>{afterAuth=false;showDialog();await getAccount();await board();void syncAccountNotice();};
-  $('rank-submit').onclick=async()=>{if(!completed||busy)return;afterAuth=true;await getAccount();if(account){await submit();void syncAccountNotice();}else auth('login');};
+  $('rank-open').onclick=async()=>{afterAuth=false;showDialog();await getAccount();await board();};
+  $('rank-submit').onclick=async()=>{if(!completed||busy)return;afterAuth=true;await getAccount();if(account){await submit();}else auth('login');};
   $('rank-close').onclick=()=>dialog.close();$('rank-back').onclick=()=>{if(afterAuth){dialog.close();afterAuth=false;}else void board();};
   $('rank-login-button').onclick=()=>{afterAuth=false;auth('login');};$('rank-login-tab').onclick=()=>auth('login');$('rank-register-tab').onclick=()=>auth('register');
   $('rank-rename').onclick=()=>{if(!account)return;if(Date.now()<account.nextRename){message('改名冷却期至 '+new Date(account.nextRename).toLocaleDateString('zh-CN')+'。');return;}afterAuth=false;auth('rename');};
-  $('rank-logout').onclick=async()=>{try{await api('logout',{});account=null;checkedNotice=null;accountView();await board();}catch(e){message(e.message);}};
+  $('rank-logout').onclick=async()=>{try{await api('logout',{});account=null;accountView();await board();}catch(e){message(e.message);}};
   $('rank-refresh').onclick=()=>void board();for(const b of document.querySelectorAll('[data-rank-song]'))b.onclick=()=>{song=b.dataset.rankSong;void board();};
   $('rank-auth-view').onsubmit=async e=>{e.preventDefault();if(busy)return;const fields={nickname:$('rank-name').value,secret:$('rank-secret').value,password:$('rank-password').value};
     if(authMode==='register'&&fields.password!==$('rank-confirm').value){message('两次输入的密码不同。');return;}
-    busy=true;$('rank-auth-submit').disabled=true;message('正在验证…');try{account=(await api(authMode,fields)).account;accountView();$('rank-secret').value=$('rank-password').value=$('rank-confirm').value='';message('登录成功。');busy=false;if(afterAuth)await submit();else await board();void syncAccountNotice();}catch(e){message(e.message);}finally{busy=false;$('rank-auth-submit').disabled=false;}
+    busy=true;$('rank-auth-submit').disabled=true;message('正在验证…');try{account=(await api(authMode,fields)).account;accountView();$('rank-secret').value=$('rank-password').value=$('rank-confirm').value='';message('登录成功。');busy=false;if(afterAuth)await submit();else await board();}catch(e){message(e.message);}finally{busy=false;$('rank-auth-submit').disabled=false;}
   };
   dialog.addEventListener('close',()=>{$('rank-secret').value=$('rank-password').value=$('rank-confirm').value='';afterAuth=false;++boardSeq;});
 })();
