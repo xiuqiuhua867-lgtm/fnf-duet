@@ -16,7 +16,7 @@
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{
    const script=document.createElement('script');
-   script.src=file+(file==='song03.js'?'?v=mobile-inline02':file==='song02-menu07.js'?'?v=mobile-inline01':'?v=webperf04');
+   script.src=file+(file==='song03.js'?'?v=weak-art03':file==='song02-menu07.js'?'?v=mobile-inline01':'?v=webperf04');
    const fail=()=>{clearTimeout(timer);script.remove();scripts.delete(file);reject(Object.assign(Error('曲目文件载入失败'),{chartLoad:true}));};
    const timer=setTimeout(fail,35000);
    script.onload=()=>{clearTimeout(timer);resolve();};script.onerror=fail;

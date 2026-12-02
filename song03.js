@@ -9,15 +9,13 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x);return 
 let ready=false,loading=null,atlas,logo,settings={downscroll:false,scrollSpeed:870},lastClock=0,lastSync=0,playPending=false;
 const bands=new Map(),bandList=root.FNF_ART_BANDS;
 const artState=track.artDownload={loaded:0,total:bandList.length,bytes:0,size:bandList.reduce((n,b)=>n+b.bytes,0)};
-function loadStageImage(url){
- const name=url.slice(url.lastIndexOf('/')+1).split('?')[0];
+function loadStageImage(url,name=url.slice(url.lastIndexOf('/')+1).split('?')[0],timeout){
  const mirror=location.hostname==='xiuqiuhua867-lgtm.github.io'?
   'https://storage.googleapis.com/download/storage/v1/b/fnf-duet-music-3260138c9be549/o/art03%2F'+name+'?alt=media':null;
- return WebArt.image(url,mirror);
+ return WebArt.image(url,mirror,timeout);
 }
 let bandTask;
-function loadBands(){
- if(bandTask)return bandTask;
+async function fetchMissingBands(){
  const missing=bandList.filter(b=>!bands.has(b.y));
  let next=0;
  async function worker(){
@@ -27,13 +25,21 @@ function loadBands(){
    window.dispatchEvent(new Event('track-resource-progress'));
   }
  }
- bandTask=Promise.allSettled([worker(),worker(),worker()]).then(async results=>{
-  if(results.some(r=>r.status==='rejected')){
-   atlas=await WebArt.image('assets/song03/atlas.png');
-   artState.loaded=artState.total;artState.bytes=artState.size;
-   window.dispatchEvent(new Event('track-resource-progress'));
-  }
- }).catch(e=>{bandTask=null;throw e;});
+ await Promise.allSettled([worker(),worker(),worker()]);
+}
+async function prepareBands(){
+ await fetchMissingBands();
+ if(bands.size===bandList.length)return;
+ if(bands.size){
+  await fetchMissingBands();
+  if(bands.size===bandList.length)return;
+ }
+ atlas=await loadStageImage('assets/song03/atlas.png','atlas-2e03f9064c25.png',60000);
+ artState.loaded=artState.total;artState.bytes=artState.size;
+ window.dispatchEvent(new Event('track-resource-progress'));
+}
+function loadBands(){
+ if(!bandTask)bandTask=prepareBands().catch(e=>{bandTask=null;throw e;});
  return bandTask;
 }
 const stage=document.createElement('video');
@@ -63,11 +69,14 @@ function loadVideo(){
  return root.StageFilm.load(stage);
 }
 function loadArt(){
- if(!loading)loading=Promise.all([
-  loadStageImage('assets/song03/readable-ui-01.png?v=palette03').then(image=>{revisedUI=image;}),
+ if(!loading)loading=Promise.allSettled([
+  revisedUI||loadStageImage('assets/song03/readable-ui-01.png?v=palette03').then(image=>{revisedUI=image;}),
   loadBands(),
-  loadStageImage('assets/song03/logo.png').then(image=>{logo=image;})
- ]).catch(e=>{loading=null;throw e;});
+  logo||loadStageImage('assets/song03/logo.png').then(image=>{logo=image;})
+ ]).then(results=>{
+  const failed=results.find(result=>result.status==='rejected');
+  if(failed){loading=null;throw failed.reason;}
+ });
  return Promise.all([loading,loadVideo()]).then(()=>{ready=true;});
 }
 function seek(t){if(!stage.seeking&&stage.readyState>=1&&Math.abs(stage.currentTime-t)>.025)stage.currentTime=t;}

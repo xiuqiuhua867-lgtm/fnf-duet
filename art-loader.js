@@ -22,25 +22,35 @@
       element.src=url.href;
     });
   }
-  async function image(url,alternate){
+  let preferMirror=true;
+  async function image(url,alternate,timeout=25000){
     const source=new URL(url,location.href);
-    if(alternate&&typeof AbortController==='function'&&typeof Promise.any==='function'){
+    if(alternate){
+      const mirror=new URL(alternate);
+      const routes=preferMirror?[mirror,source]:[source,mirror];
+      async function fetchRoute(route,signal){
+        const result=await readImage(route,timeout,signal);
+        preferMirror=route===mirror;
+        return result;
+      }
+      if(typeof AbortController!=='function'||typeof Promise.any!=='function'){
+        try{return await fetchRoute(routes[0]);}
+        catch{return fetchRoute(routes[1]);}
+      }
       const controller=new AbortController();
-      let startOriginal;
-      const delayed=new Promise(resolve=>{startOriginal=resolve;});
-      const timer=setTimeout(startOriginal,3500);
-      const mirror=readImage(new URL(alternate),17000,controller.signal).catch(error=>{startOriginal();throw error;});
-      const original=delayed.then(()=>readImage(source,25000,controller.signal));
-      try{return await Promise.any([mirror,original]);}
-      catch{/* Retry below with a fresh request to the original URL. */}
-      finally{clearTimeout(timer);controller.abort();startOriginal();}
-      source.searchParams.set('retry',Date.now().toString(36));
-      return readImage(source);
+      let startBackup;
+      const delayed=new Promise(resolve=>{startBackup=resolve;});
+      const timer=setTimeout(startBackup,3500);
+      const first=fetchRoute(routes[0],controller.signal).catch(error=>{startBackup();throw error;});
+      const backup=delayed.then(()=>fetchRoute(routes[1],controller.signal));
+      try{return await Promise.any([first,backup]);}
+      catch{throw Object.assign(new Error('画面加载失败'),{artLoad:true});}
+      finally{clearTimeout(timer);controller.abort();startBackup();}
     }
     for(let attempt=0;attempt<2;attempt++){
       try{
         if(attempt&&location.protocol!=='file:')source.searchParams.set('retry',Date.now().toString(36));
-        return await readImage(source);
+        return await readImage(source,timeout);
       }catch(error){if(attempt)throw error;}
     }
   }
