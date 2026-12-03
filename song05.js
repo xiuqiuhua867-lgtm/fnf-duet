@@ -24,7 +24,10 @@
       return pending.get(file);
     }
     async function load(){
-      await Promise.all([video.load(),...files.map(loadImage)]);
+      if(track.art){
+        await Promise.all([video.load(),track.art.load()]);
+        for(const file of files)images[file]=track.art.image('assets/song05/'+file);
+      }else await Promise.all([video.load(),...files.map(loadImage)]);
       ready=true;
     }
     function idle(t){

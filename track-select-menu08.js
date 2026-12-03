@@ -16,7 +16,8 @@
   audio:{file:music.dataset.src,bytes:Number(music.dataset.bytes),sha256:music.dataset.sha256}});
  tracks['03'].film=window.StageFilm;
  tracks['05'].film=window.createStageFilm(window.SONG05_FILMS,'fnf-stage05-film-v1',1280,720);
- const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'five-film01','song04.js':'stage69-web01','song05.js':'concert64-web01'};
+ if(window.createTrackArt&&location.protocol!=="file:")for(const id of ['04','05'])tracks[id].art=window.createTrackArt(id);
+ const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'five-film01','song04.js':'stage69-web02','song05.js':'concert64-web02'};
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{

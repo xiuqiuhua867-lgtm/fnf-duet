@@ -56,7 +56,9 @@
   }
   function load(group){
     if(tasks.has(group))return tasks.get(group);
-    const task=image('assets/packed/'+atlas.sheets[group]).then(element=>{
+    const routes=root.FNFMediaRoutes;
+    const mirror=group==='hud'&&routes?.hosted?routes.address('hud-a8521f809469.webp'):null;
+    const task=image('assets/packed/'+atlas.sheets[group],mirror,mirror?60000:25000).then(element=>{
       pages.set(group,element);return element;
     }).catch(e=>{tasks.delete(group);throw e;});
     tasks.set(group,task);

@@ -15,7 +15,11 @@ function txt(c,v,x,y,size,col=PAPER,family='Arial',stroke=0,align='center'){c.fo
 function spr(c,k,x,y,w,h){const a=A[k];if(!a||!atlas)return;const [sx,sy,sw,sh]=a;c.drawImage(atlas,sx,sy,sw,sh,x,y,w??sw,h??sh)}
 function centered(c,k,x,y,w,h=w){spr(c,k,x-w/2,y-h/2,w,h)}
 function loadArt(){
- if(!loading)loading=WebArt.image('assets/song04/atlas.webp').then(image=>{atlas=image;ready=true;}).catch(error=>{loading=null;throw error;});
+ if(!loading){
+  const file='assets/song04/atlas.webp';
+  const request=track.art?track.art.load().then(()=>track.art.image(file)):WebArt.image(file);
+  loading=request.then(image=>{atlas=image;ready=true;}).catch(error=>{loading=null;throw error;});
+ }
  return loading;
 }
 function phrase(t){const j=find(rows,t,n=>n.start);return j<0?null:rows[j]}
@@ -1176,6 +1180,7 @@ function loadStageArt() {
       for (let lane = 0; lane < 4; lane++) urls[type + lane] = assets.arrows + '/' + type + '_' + lane + '.png';
     }
     artPromise = Promise.all(Object.entries(urls).map(async ([key, url]) => {
+      if(track.art){await track.art.load();images[key]=track.art.image(url);return;}
       if(!pendingImages.has(url))pendingImages.set(url, WebArt.image(url).catch(error=>{
         pendingImages.delete(url);throw error;
       }));

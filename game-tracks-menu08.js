@@ -257,7 +257,7 @@ async function restoreCachedTrack(){
   else slot.cacheChecked=false;
  }catch{}
 }
-window.addEventListener('track-resource-progress',()=>{if(FNFTrackMenu.tracks[TRACK].film&&phase==='menu'&&menuPage==='song')showPreparation();});
+window.addEventListener('track-resource-progress',()=>{if(preparation&&phase==='menu'&&menuPage==='song')showPreparation();});
 const finishedFiles=new Set();
 const basePath=new URL('.',location.href).href;
 function recordFiles(entries){
@@ -278,9 +278,12 @@ if(typeof PerformanceObserver==='function'){
 function loadAmounts(){
  const soundSize=Number(audio.element.dataset.bytes)||0;
  let total=soundSize,done=prepGroups.audio?soundSize:Math.min(soundSize,audio.downloadReceived||0);
+ const art=FNFTrackMenu.tracks[TRACK].art;
+ if(art){total+=art.size;done+=art.bytes;}
  const groups={...TRACK_LOAD_FILES.common,...TRACK_LOAD_FILES[TRACK]};
  for(const [group,files] of Object.entries(groups)){
   for(const [file,bytes] of Object.entries(files)){
+   if(art?.has(file))continue;
    total+=bytes;
    if(prepGroups[group]||finishedFiles.has(file))done+=bytes;
   }

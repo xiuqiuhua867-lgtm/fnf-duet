@@ -43,6 +43,16 @@ window.createStageFilm=function(formats, cacheName, width, height){
       await cache.delete(key).catch(()=>{});
     }
     const first=i?parts[i-1][0]:0, end=parts[i][0];
+    const routes=window.FNFMediaRoutes;
+    if(format.cloudParts&&routes?.hosted){
+      const hash=parts[i][2],size=end-first;
+      const range={header:'bytes='+first+'-'+(end-1),expected:'bytes '+first+'-'+(end-1)+'/'+format.bytes};
+      const verified=(url,signal,note,range)=>routes.read(url,size,signal,note,range).then(bytes=>routes.verify(bytes,hash));
+      const bytes=await routes.race((sig,note)=>verified(routes.address(hash+'.part'),sig,note),
+        (sig,note)=>verified(key,sig,note,range),progress,signal);
+      if(cache)void cache.put(key,new Response(bytes)).catch(()=>{});
+      return bytes;
+    }
     for(let attempt=0;attempt<2;attempt++){
       const ctrl=new AbortController();
       const cancel=()=>ctrl.abort();
