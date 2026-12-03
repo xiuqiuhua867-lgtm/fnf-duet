@@ -280,10 +280,13 @@ function loadAmounts(){
  let total=soundSize,done=prepGroups.audio?soundSize:Math.min(soundSize,audio.downloadReceived||0);
  const art=FNFTrackMenu.tracks[TRACK].art;
  if(art){total+=art.size;done+=art.bytes;}
+ const chartPack=FNFTrackMenu.tracks[TRACK].chartPack;
+ if(chartPack){total+=chartPack.size;done+=chartPack.bytes;}
  const groups={...TRACK_LOAD_FILES.common,...TRACK_LOAD_FILES[TRACK]};
  for(const [group,files] of Object.entries(groups)){
   for(const [file,bytes] of Object.entries(files)){
    if(art?.has(file))continue;
+   if(chartPack&&(file==='song'+TRACK+'.js'||file.endsWith('/data.js')||file.endsWith('/easy.js')))continue;
    total+=bytes;
    if(prepGroups[group]||finishedFiles.has(file))done+=bytes;
   }
@@ -335,6 +338,7 @@ function prepareAssets(cachedBytes){
  slot.audio.downloadProgress=null;slot.audio.downloadReceived=0;
  slot.preparation=Promise.resolve().then(async()=>{
   const player=slot.audio;
+  if(FNFTrackMenu.tracks[slot.id].chartPack)await FNFTrackMenu.tracks[slot.id].chartPack.load();
   const art=FNFTrackMenu.loadScene(slot.id).then(async track=>{
    slot.datum=Difficulty.dataFor(slot.id,'standard');slot.scene=track.scene;slot.ui=track.ui;
    await Promise.all([trackPreparation(slot,'ui',slot.ui.load('assets/ui/')),trackPreparation(slot,'scene',slot.scene.load('assets/'))]);

@@ -59,6 +59,25 @@
     }finally{clearTimeout(timer);cancel();kick();signal?.removeEventListener('abort',cancel);}
   }
   root.FNFMediaRoutes={hosted,address,read,verify,race};
+  root.createChartPack=function(id,spec){
+    let task,received=0;
+    async function load(){
+      const update=n=>{received=n;root.dispatchEvent(new Event('track-resource-progress'));};
+      const checked=(url,signal,note)=>read(url,spec.bytes,signal,note).then(bytes=>verify(bytes,spec.hash));
+      const original=(signal,note)=>checked(spec.file,signal,note);
+      const bytes=hosted?await race((signal,note)=>checked(address(spec.hash+'.pack'),signal,note),original,update):
+        await original(new AbortController().signal,update);
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const data=await new Response(stream).json();
+      root['SONG'+id+'_DATA']=data.standard;
+      root['SONG'+id+'_EASY_DATA']=data.easy;
+      update(spec.bytes);
+    }
+    return {size:spec.bytes,get bytes(){return received;},load(){
+      if(!task)task=load().catch(e=>{task=null;throw Object.assign(Error('谱面加载失败'),{chartLoad:true,cause:e});});
+      return task;
+    }};
+  };
 
   async function decode(bytes,file){
     const blob=new Blob([bytes],{type:file.endsWith('.webp')?'image/webp':'image/png'});
@@ -90,6 +109,7 @@
           if(signal.aborted)throw aborted();
           result.push([url,await decode(new Uint8Array(bytes,at,length),url)]);at+=length;
         }
+        if(signal.aborted)throw aborted();
         return result;
       }catch(e){for(const [,im] of result)im.close?.();throw e;}
     }

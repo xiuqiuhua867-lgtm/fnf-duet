@@ -16,15 +16,22 @@
   audio:{file:music.dataset.src,bytes:Number(music.dataset.bytes),sha256:music.dataset.sha256}});
  tracks['03'].film=window.StageFilm;
  tracks['05'].film=window.createStageFilm(window.SONG05_FILMS,'fnf-stage05-film-v1',1280,720);
- if(window.createTrackArt&&location.protocol!=="file:")for(const id of ['04','05'])tracks[id].art=window.createTrackArt(id);
+ if(window.createTrackArt&&typeof AbortController==='function'&&location.protocol!=='file:'){
+   for(const id of ['04','05']){
+     tracks[id].art=window.createTrackArt(id);
+     if(typeof DecompressionStream==='function'&&window.FNF_CHART_PACKS)
+       tracks[id].chartPack=window.createChartPack(id,window.FNF_CHART_PACKS[id]);
+   }
+ }
  const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'five-film01','song04.js':'stage69-web02','song05.js':'concert64-web02'};
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{
    const script=document.createElement('script');
    script.src=file+'?v='+(versions[file]||'webperf04');
-   const fail=()=>{clearTimeout(timer);script.remove();scripts.delete(file);reject(Object.assign(Error('曲目文件载入失败'),{chartLoad:true}));};
-   const timer=setTimeout(fail,35000);
+   const fail=()=>{clearTimeout(timer);script.onload=script.onerror=null;script.remove();scripts.delete(file);reject(Object.assign(Error('曲目文件载入失败'),{chartLoad:true}));};
+   script.fetchPriority='high';
+   const timer=setTimeout(fail,90000);
    script.onload=()=>{clearTimeout(timer);resolve();};script.onerror=fail;
    document.head.appendChild(script);
   }));
@@ -33,7 +40,8 @@
  async function loadScene(id){
   const track=tracks[id];
   if(!track.scene){
-   await Promise.all([loadScript('assets/song'+id+'/data.js'),loadScript(catalog.find(item=>item.id===id).sceneFile)]);
+   await Promise.all([track.chartPack?track.chartPack.load():loadScript('assets/song'+id+'/data.js'),
+     track.installScene?undefined:loadScript(catalog.find(item=>item.id===id).sceneFile)]);
    if(!track.scene){
     const media=window['SONG'+id+'_DATA'];
     track.data={config:media.config,chart:media.chart};
@@ -42,7 +50,7 @@
   }
   return track;
  }
- function loadEasy(id){return loadScript(id==='01'?'easy.js':'assets/song'+id+'/easy.js');}
+ function loadEasy(id){return tracks[id].chartPack?tracks[id].chartPack.load():loadScript(id==='01'?'easy.js':'assets/song'+id+'/easy.js');}
  const list=document.getElementById('track-list'),hint=document.getElementById('track-scroll-hint');
  for(const item of catalog){const cover=new Image();cover.src=item.cover;}
  function setSelected(id,updateURL=false){
