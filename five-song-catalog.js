@@ -23,7 +23,7 @@
        tracks[id].chartPack=window.createChartPack(id,window.FNF_CHART_PACKS[id]);
    }
  }
- const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'full-film04','song04.js':'stage69-web02','song05.js':'concert64-web03'};
+ const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'full-film04','song04.js':'stage69-web02','song05.js':'guitar-defeat03'};
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{
@@ -1396,8 +1396,9 @@ track.ui = {
     const camera=new DataView(bytes.buffer);
     const settings={downscroll:false,scrollSpeed:870};
     const files=[...art.actors.map(a=>a.file),'notes.webp','faces.webp','bar-hime.webp','bar-hina.webp','headstock.webp'];
+    const defeatFile='guitar-defeat-full.webp';
     const images={},pending=new Map();
-    let ready=false,poseChart,notesById;
+    let ready=false,poseChart,notesById,defeatArt;
     const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
     function visibility(t){
       const p=clamp((t-fade)/(end-fade));
@@ -1411,10 +1412,13 @@ track.ui = {
     }
     async function load(deferFilm=false){
       const film=deferFilm?null:video.load();
+      const defeat=loadImage(defeatFile).then(()=>{
+        if(!defeatArt)defeatArt=createDefeatArt(images[defeatFile]);
+      });
       if(track.art){
-        await Promise.all([film,track.art.load()]);
+        await Promise.all([film,defeat,track.art.load()]);
         for(const file of files)images[file]=track.art.image('assets/song05/'+file);
-      }else await Promise.all([film,...files.map(loadImage)]);
+      }else await Promise.all([film,defeat,...files.map(loadImage)]);
       ready=true;
     }
     function idle(t){
@@ -1460,18 +1464,31 @@ track.ui = {
       }
       ctx.restore();
     }
+    function createDefeatArt(atlas){
+      const w=atlas.width/2,h=atlas.height;
+      const halo=Object.assign(document.createElement('canvas'),{width:w,height:h});
+      const blur=halo.getContext('2d');
+      blur.filter='blur(8px)';
+      blur.drawImage(atlas,w,0,w,h,0,0,w,h);
+      return {atlas,w,h,halo};
+    }
     function gameOver(ctx,t=0,opt={}){
       video.pause();
       ctx.save();ctx.scale(ctx.canvas.width/width,ctx.canvas.height/height);
-      ctx.fillStyle='#10141d';ctx.fillRect(0,0,width,height);
-      ctx.globalAlpha=opt.phase==='retry'?1-clamp(((opt.retryAge||0)-.75)/.65):1;
-      const r=art.actors[1].poses.idleB.stage;
-      const x=(width-r[2])/2,y=630-r[3];
-      ctx.shadowColor='#81d8e5';ctx.shadowBlur=6+4*Math.cos(t*4);
-      ctx.filter='grayscale(.75) brightness(.78)';
-      ctx.drawImage(images[art.actors[1].file],r[0],r[1],r[2],r[3],x,y,r[2],r[3]);
+      ctx.fillStyle='#040711';ctx.fillRect(0,0,width,height);
+      const phase=opt.phase||'loop',age=opt.retryAge||0;
+      const settle=phase==='enter'?14*(1-clamp(t/.5))**2:0;
+      const fade=phase==='retry'?1-clamp((age-.75)/.65):1;
+      const pulse=.5+.5*Math.sin(phase==='retry'?age*Math.PI*10:t*Math.PI*1.9);
+      ctx.globalAlpha=fade;
+      ctx.fillStyle='#19253c';ctx.beginPath();ctx.ellipse(653,606,108,11,0,0,Math.PI*2);ctx.fill();
+      ctx.translate(528,164-settle);ctx.scale(.47,.47);
+      const {atlas,w,h,halo}=defeatArt;
+      ctx.globalAlpha=fade*pulse*.44;ctx.drawImage(halo,0,0);
+      ctx.globalAlpha=fade;ctx.drawImage(atlas,0,0,w,h,0,0,w,h);
+      ctx.globalAlpha=fade*(.08+.88*pulse);ctx.drawImage(atlas,w,0,w,h,0,0,w,h);
       ctx.restore();
-      return {phase:opt.phase||'loop',defeatedPose:true};
+      return {phase,defeatedPose:true,pulse,glowMasks:['headstock','neck','body']};
     }
     function configure(options){
       if(options?.config)Object.assign(settings,options.config);
