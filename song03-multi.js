@@ -45,7 +45,7 @@ function loadBands(){
 const video=root.createStageVideo('03',track.film);
 const stage=video.element;
 function releaseStage(){ready=false;video.release();}
-function loadArt(){
+function loadArt(deferFilm=false){
  if(!loading)loading=Promise.allSettled([
   revisedUI||loadStageImage('assets/song03/readable-ui-01.png?v=palette03').then(image=>{revisedUI=image;}),
   loadBands(),
@@ -54,7 +54,7 @@ function loadArt(){
   const failed=results.find(result=>result.status==='rejected');
   if(failed){loading=null;throw failed.reason;}
  });
- return Promise.allSettled([loading,video.load()]).then(results=>{
+ return Promise.allSettled([loading,deferFilm?null:video.load()]).then(results=>{
   const failure=results.find(r=>r.status==='rejected');
   if(failure)throw failure.reason;
   ready=true;
@@ -94,7 +94,7 @@ function gameOver(ctx,t=0,opt={}){video.pause();ctx.save();ctx.scale(ctx.canvas.
  const pulse=opt.phase==='retry'?.5+.5*Math.sin((opt.retryAge||0)*Math.PI*10):.5+.5*Math.sin(t*Math.PI*1.8);ctx.globalAlpha=a*(.12+.86*pulse);
  for(let s=0;s<2;s++){spr(ctx,'halo'+s,x,y);spr(ctx,'tail'+s,x,y);spr(ctx,'bunhalo'+s,x,y);spr(ctx,'bun'+s,x,y);}ctx.restore();return {phase:opt.phase||'loop',defeatedPose:true,pulse,glowMasks:M.defeatGlow};
 }
-const scene={load:()=>loadArt().then(()=>scene),draw:drawScene,idle,configure:()=>scene,drawGameOver:gameOver,transport:video.transport,pauseStage:video.pause,releaseStage,get ready(){return ready;},get media(){return video.media;}};track.scene=scene;
+const scene={load:(_,deferFilm)=>loadArt(deferFilm).then(()=>scene),loadStage:video.load,draw:drawScene,idle,configure:()=>scene,drawGameOver:gameOver,transport:video.transport,pauseStage:video.pause,releaseStage,get ready(){return ready;},get media(){return video.media;}};track.scene=scene;
 if(new URLSearchParams(location.search).get('test')==='1')scene.prepareExportFrame=video.seekFrame;
 
 const icon=share=>share<.25?'low':share>.75?'advantage':'normal';
@@ -117,6 +117,6 @@ function drawUI(ctx,t,notes,s={},w=ctx.canvas.width,h=ctx.canvas.height){if(!rea
  for(let ss=0;ss<2;ss++)for(let l=0;l<4;l++){let st=s.laneStates?.[ss]?.[l]||{},p=lane(ss,l),age=t-(st.confirmAt??-1000);if(age>=0&&age<.105){cen(ctx,'confirm_'+l,p.x,p.y,S,S);const accent=['#c9afff','#9ec2ff','#ffc08d','#ff96b0'][l];for(let sg of [-1,1]){let x=p.x+sg*(62+80*age),y=p.y;ctx.beginPath();ctx.moveTo(x,y-13);ctx.lineTo(x+sg*5,y-5);ctx.lineTo(x+sg*5,y+5);ctx.lineTo(x,y+13);ctx.strokeStyle=INK;ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.stroke();}}else if(st.held||st.pressed)cen(ctx,'held_'+l,p.x,p.y,S,S);}
  ctx.restore();return {notesDrawn:num,sustainDrawn:holds,...v};
 }
-const ui={load:async base=>{await Promise.all([loadArt(),oldUI.loadCountdown(base)]);return ui;},configure:o=>{if(o?.config)settings={...settings,...o.config};return ui;},draw:drawUI,lanePosition:lane,iconState:icon,displayHealth:s=>({health:s.health,iconStates:[icon(s.health),icon(1-s.health)]}),warmSplashes:()=>Promise.resolve(),getExtraImage:n=>oldUI.getExtraImage(n),get ready(){return ready;}};track.ui=ui;
+const ui={load:async(base,deferFilm)=>{await Promise.all([loadArt(deferFilm),oldUI.loadCountdown(base)]);return ui;},configure:o=>{if(o?.config)settings={...settings,...o.config};return ui;},draw:drawUI,lanePosition:lane,iconState:icon,displayHealth:s=>({health:s.health,iconStates:[icon(s.health),icon(1-s.health)]}),warmSplashes:()=>Promise.resolve(),getExtraImage:n=>oldUI.getExtraImage(n),get ready(){return ready;}};track.ui=ui;
 };
 })(window);

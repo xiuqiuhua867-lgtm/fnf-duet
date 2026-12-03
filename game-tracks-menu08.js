@@ -356,13 +356,16 @@ function prepareAssets(cachedBytes){
   const art=FNFTrackMenu.loadScene(slot.id).then(async track=>{
    if(slot.cancelled)throw Error('已切换曲目');
    slot.datum=Difficulty.dataFor(slot.id,'standard');slot.scene=track.scene;slot.ui=track.ui;
-   await settleDownloads([trackPreparation(slot,'ui',slot.ui.load('assets/ui/').then(()=>slot.ui.warmSplashes())),trackPreparation(slot,'scene',slot.scene.load('assets/'))]);
+   const deferFilm=!!slot.scene.loadStage;
+   await settleDownloads([trackPreparation(slot,'ui',slot.ui.load('assets/ui/',deferFilm).then(()=>slot.ui.warmSplashes())),trackPreparation(slot,'scene',slot.scene.load('assets/',deferFilm))]);
   });
   const soundsReady=CourtSounds.warmup(Object.keys(FNF_EXTRA_ASSETS.sounds));
   await settleDownloads([art,trackPreparation(slot,'chart',FNFTrackMenu.loadEasy(slot.id)),trackPreparation(slot,'audio',player.prepare(cachedBytes)),trackPreparation(slot,'effects',soundsReady)]);
   if(slot.cancelled)throw Error('已切换曲目');
   const {datum,ui,scene}=slot;
   if(!player.fullFile||!Number.isFinite(player.duration)||player.duration<datum.chart.duration-.25)throw new Error('乐曲文件未完整载入');
+  if(scene.loadStage)await scene.loadStage();
+  if(slot.cancelled)throw Error('已切换曲目');
   const film=FNFTrackMenu.tracks[slot.id].film?.state;
   if(film&&(!film.ready||film.verified!==film.size))throw Object.assign(Error('整段舞台未完整载入'),{stageLoad:true});
   scene.configure(datum.chart);

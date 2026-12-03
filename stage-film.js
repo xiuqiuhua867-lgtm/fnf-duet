@@ -7,10 +7,11 @@ window.createStageFilm=function(formats,cacheName,width,height){
   const publish=()=>window.dispatchEvent(new Event('track-resource-progress'));
   let format=playable[0]||formats[formats.length-1];
   let blocks=[],complete=null,active=null;
+  const partial=new Map();
   const state={size:format.bytes,received:0,verified:0,seconds:0,ready:false};
   function select(f){
     if(format===f)return;
-    format=f;blocks=[];complete=null;
+    format=f;blocks=[];partial.clear();complete=null;
     Object.assign(state,{size:f.bytes,received:0,verified:0,seconds:0,ready:false});publish();
   }
   const selection=(async()=>{
@@ -24,6 +25,17 @@ window.createStageFilm=function(formats,cacheName,width,height){
   const firstByte=(f,i)=>i?f.parts[i-1][0]:0;
   const canceled=()=>new DOMException('视频下载已暂停','AbortError');
   function check(session){if(active!==session||session.ctrl.signal.aborted)throw canceled();}
+  const rangeFor=(start,end,total)=>({header:'bytes='+start+'-'+(end-1),expected:'bytes '+start+'-'+(end-1)+'/'+total});
+  function entireFile(session,f){
+    if(!session.whole){
+      const ctrl=new AbortController(),stop=()=>ctrl.abort();
+      session.stopWhole=stop;session.ctrl.signal.addEventListener('abort',stop,{once:true});
+      session.whole=routes.read(f.file,f.bytes,ctrl.signal,()=>{}).finally(()=>{
+        session.ctrl.signal.removeEventListener('abort',stop);session.stopWhole=null;
+      });
+    }
+    return session.whole;
+  }
   async function fetchPart(session,f,i,cache,progress){
     const key=keyFor(f,i),first=firstByte(f,i),[end,,hash]=f.parts[i],size=end-first;
     const saved=await cache?.match(key).catch(()=>null);
@@ -35,31 +47,33 @@ window.createStageFilm=function(formats,cacheName,width,height){
       await cache.delete(key).catch(()=>{});
     }
     check(session);
-    const range={header:'bytes='+first+'-'+(end-1),expected:'bytes '+first+'-'+(end-1)+'/'+f.bytes};
-    const origin=async(signal,note)=>{
-      if(session.whole)return routes.verify((await session.whole).slice(first,end),hash);
-      try{return await routes.verify(await routes.read(key,size,signal,note,range),hash);}
-      catch(e){
-        if(!e.rangeIgnored||signal.aborted)throw e;
-        // Some static hosts send a whole file for Range. Read it once before play.
-        if(!session.whole){
-          const fullController=new AbortController();
-          const stop=()=>fullController.abort();
-          session.stopWhole=stop;session.ctrl.signal.addEventListener('abort',stop,{once:true});
-          session.whole=routes.read(f.file,f.bytes,fullController.signal,()=>{}).finally(()=>{
-            session.ctrl.signal.removeEventListener('abort',stop);session.stopWhole=null;
-          });
-        }
-        const bytes=(await session.whole).slice(first,end);
-        return routes.verify(bytes,hash);
-      }
-    };
     const signal=session.ctrl.signal;
-    let bytes;
-    if(f.cloudParts&&routes.hosted){
-      const mirror=(s,n)=>routes.read(routes.address(hash+'.part'),size,s,n).then(b=>routes.verify(b,hash));
-      bytes=await routes.race(mirror,origin,progress,signal);
-    }else bytes=await origin(signal,progress);
+    // Keep received slices through a connection failure, but only cache and
+    // expose a media fragment after its complete, published SHA-256 matches.
+    let piece=partial.get(i);
+    if(!piece){piece={data:new Uint8Array(size),offset:0};partial.set(i,piece);}
+    const step=size>768*1024?384*1024:size;
+    while(piece.offset<size){
+      const at=piece.offset,to=Math.min(size,at+step),length=to-at;
+      const suffix=step===size?'':'&piece='+at,verified=b=>step===size?routes.verify(b,hash):b;
+      const origin=async(s,n)=>{
+        if(!session.whole){
+          try{return await verified(await routes.read(key+suffix,length,s,n,rangeFor(first+at,first+to,f.bytes)));}
+          catch(error){if(!error.rangeIgnored||s.aborted)throw error;}
+        }
+        return verified((await entireFile(session,f)).slice(first+at,first+to));
+      };
+      const mirror=(s,n)=>routes.read(routes.address(hash+'.part')+suffix,length,s,n,
+        step===size?null:rangeFor(at,to,size)).then(verified);
+      const note=n=>progress(at+n);
+      const read=()=>f.cloudParts&&routes.hosted?routes.race(mirror,origin,note,signal):origin(signal,note);
+      let bytes;
+      try{bytes=await read();}
+      catch(error){if(signal.aborted||navigator.onLine===false)throw error;bytes=await read();}
+      check(session);piece.data.set(new Uint8Array(bytes),at);piece.offset=to;progress(to);
+    }
+    partial.delete(i);
+    const bytes=await routes.verify(piece.data.buffer,hash);
     check(session);
     if(cache)await cache.put(key,new Response(bytes)).catch(()=>{});
     return bytes;

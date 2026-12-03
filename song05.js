@@ -23,11 +23,12 @@
       }).catch(e=>{pending.delete(file);throw e;}));
       return pending.get(file);
     }
-    async function load(){
+    async function load(deferFilm=false){
+      const film=deferFilm?null:video.load();
       if(track.art){
-        await Promise.all([video.load(),track.art.load()]);
+        await Promise.all([film,track.art.load()]);
         for(const file of files)images[file]=track.art.image('assets/song05/'+file);
-      }else await Promise.all([video.load(),...files.map(loadImage)]);
+      }else await Promise.all([film,...files.map(loadImage)]);
       ready=true;
     }
     function idle(t){
@@ -90,7 +91,7 @@
       if(options?.config)Object.assign(settings,options.config);
     }
     track.scene={
-      load:()=>load().then(()=>track.scene),draw:drawScene,idle,configure:()=>track.scene,drawGameOver:gameOver,
+      load:(_,deferFilm)=>load(deferFilm).then(()=>track.scene),loadStage:video.load,draw:drawScene,idle,configure:()=>track.scene,drawGameOver:gameOver,
       transport:video.transport,pauseStage:video.pause,releaseStage(){ready=false;video.release();},
       get media(){return video.media;},get ready(){return ready;}
     };
@@ -177,8 +178,8 @@
       return {notesDrawn:heads,sustainDrawn:tails,health:display.health,iconStates:display.iconStates};
     }
     track.ui={
-      async load(base){
-        await Promise.all([load(),track.art?.has('assets/countdown/go.webp')?undefined:shared.loadCountdown(base)]);
+      async load(base,deferFilm){
+        await Promise.all([load(deferFilm),track.art?.has('assets/countdown/go.webp')?undefined:shared.loadCountdown(base)]);
         return track.ui;
       },
       configure(options){configure(options);return track.ui;},draw:drawUI,lanePosition,
