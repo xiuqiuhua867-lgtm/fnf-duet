@@ -12,7 +12,7 @@
     let timer;
     function arm(ms){clearTimeout(timer);timer=setTimeout(cancel,ms);}
     try{
-      arm(20000);
+      arm(75000);
       const response=await fetch(url,{signal:controller.signal,credentials:'omit',headers:range?{Range:range.header}:{}});
       if(range){
         if(response.status!==206||response.headers.get('Content-Range')!==range.expected)throw Error('视频分段范围无效');
@@ -27,7 +27,7 @@
       for(;;){
         const {done,value}=await reader.read();if(done)break;
         if(value.length+offset>size)throw Error('资源大小不符');
-        bytes.set(value,offset);offset+=value.length;progress(offset);arm(20000);
+        bytes.set(value,offset);offset+=value.length;progress(offset);arm(45000);
       }
       if(offset!==size)throw Error('资源未完整下载');
       return bytes.buffer;
@@ -47,7 +47,7 @@
     let kick;
     const startBackup=new Promise(resolve=>{kick=resolve;}),seen=[0,0];
     const update=(i,n)=>{seen[i]=n;if(!controller.signal.aborted)progress(Math.max(...seen));};
-    const timer=setTimeout(()=>{if(seen[0]<131072)kick();},3500);
+    const timer=setTimeout(()=>{if(!seen[0])kick();},6000);
     try{
       if(typeof Promise.any!=='function'){
         try{return await first(controller.signal,n=>update(0,n));}
@@ -93,15 +93,14 @@
   }
   root.createTrackArt=function(id){
     const packs=root.FNF_TRACK_ART_PACKS[id],images=new Map(),received=new Array(packs.length).fill(0);
+    const pieces=new Map(),originalBytes=new Map();
     const size=packs.reduce((n,p)=>n+p.bytes,0),members=new Set(packs.flatMap(p=>p.files.map(f=>f[0])));
     let task,notify=0;
     function progress(i,n){
       received[i]=n;
       if(!notify)notify=requestAnimationFrame(()=>{notify=0;root.dispatchEvent(new Event('track-resource-progress'));});
     }
-    async function packed(pack,signal,note){
-      const bytes=await read(address(pack.hash+'.pack'),pack.bytes,signal,note);
-      await verify(bytes,pack.hash);
+    async function decodePack(pack,bytes,signal){
       const result=[];
       try{
         let at=0;
@@ -113,22 +112,40 @@
         return result;
       }catch(e){for(const [,im] of result)im.close?.();throw e;}
     }
+    async function packed(pack,signal,note){
+      const output=new Uint8Array(pack.bytes);
+      let at=0;
+      for(const [length,hash] of pack.pieces||[[pack.bytes,pack.hash]]){
+        if(signal.aborted)throw aborted();
+        let data=pieces.get(hash);
+        if(!data){
+          const url=address(hash+(pack.pieces?'.chunk':'.pack'));
+          data=await verify(await read(url,length,signal,n=>note(at+n)),hash);
+          if(signal.aborted)throw aborted();pieces.set(hash,data);
+        }
+        output.set(new Uint8Array(data),at);at+=length;note(at);
+      }
+      return decodePack(pack,await verify(output.buffer,pack.hash),signal);
+    }
     async function originals(pack,signal,note){
-      const result=[],counts=new Array(pack.files.length).fill(0);
+      const counts=pack.files.map(([url])=>originalBytes.get(url)?.byteLength||0);
       let next=0;
       async function worker(){
         while(next<pack.files.length){
           if(signal.aborted)throw aborted();
           const i=next++,[url,length]=pack.files[i];
+          if(originalBytes.has(url))continue;
           const bytes=await read(url,length,signal,n=>{counts[i]=n;note(counts.reduce((a,b)=>a+b,0));});
           if(signal.aborted)throw aborted();
-          result.push([url,await decode(bytes,url)]);
+          originalBytes.set(url,bytes);
         }
       }
-      const answers=await Promise.allSettled([worker(),worker(),worker()]);
+      const answers=await Promise.allSettled([worker(),worker()]);
       const failure=answers.find(a=>a.status==='rejected');
-      if(failure||signal.aborted){for(const [,im] of result)im.close?.();throw failure?.reason||aborted();}
-      return result;
+      if(failure||signal.aborted)throw failure?.reason||aborted();
+      let at=0;const bytes=new Uint8Array(pack.bytes);
+      for(const [url,length] of pack.files){bytes.set(new Uint8Array(originalBytes.get(url)),at);at+=length;}
+      return decodePack(pack,await verify(bytes.buffer,pack.hash),signal);
     }
     async function load(){
       const remaining=packs.map((p,i)=>[p,i]).filter(([p])=>!images.has(p.files[0][0]));
@@ -141,6 +158,8 @@
           if(hosted)decoded=await race((signal,note)=>packed(pack,signal,note),origin,update);
           else decoded=await origin(new AbortController().signal,update);
           for(const [url,img] of decoded)images.set(url,img);
+          for(const [,hash] of pack.pieces||[[pack.bytes,pack.hash]])pieces.delete(hash);
+          for(const [url] of pack.files)originalBytes.delete(url);
           update(pack.bytes);
         }
       }
