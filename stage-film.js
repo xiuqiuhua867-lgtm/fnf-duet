@@ -1,10 +1,8 @@
-(function(){
+window.createStageFilm=function(formats, cacheName, width, height){
   'use strict';
-  const formats=window.FNF_STAGE_FILMS;
   const Media=window.MediaSource;
   const type=f=>'video/mp4; codecs="'+f.codec+'"';
   let film=formats.find(f=>Media?.isTypeSupported(type(f)))||formats[1];
-  const cacheName='fnf-stage03-film-v1';
   function initialState(format,native=false){
     const start=format.parts.find(p=>p[1]>=6);
     return {size:format.bytes,startBytes:start[0],received:0,seconds:0,goal:start[1],native,ready:false};
@@ -14,7 +12,7 @@
   const selection=(async()=>{
     if(film!==formats[0]||!navigator.mediaCapabilities?.decodingInfo)return;
     const result=await navigator.mediaCapabilities.decodingInfo({type:'media-source',video:{
-      contentType:type(film),width:1920,height:1080,bitrate:Math.ceil(film.bytes*8/film.duration),framerate:30}});
+      contentType:type(film),width,height,bitrate:Math.ceil(film.bytes*8/film.duration),framerate:30}});
     if(result.supported&&result.smooth&&(result.powerEfficient||!matchMedia('(pointer: coarse)').matches))return;
     film=formats[1];
     Object.assign(state,initialState(film));publish();
@@ -202,5 +200,6 @@
     Object.assign(state,initialState(film));
     video.removeAttribute('src');video.load();
   }
-  window.StageFilm={state,load,release};
-})();
+  return {state,load,release};
+};
+window.StageFilm=window.createStageFilm(window.FNF_STAGE_FILMS,'fnf-stage03-film-v1',1920,1080);
