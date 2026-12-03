@@ -37,11 +37,19 @@ window.createStageFilm=function(formats,cacheName,width,height){
     check(session);
     const range={header:'bytes='+first+'-'+(end-1),expected:'bytes '+first+'-'+(end-1)+'/'+f.bytes};
     const origin=async(signal,note)=>{
+      if(session.whole)return routes.verify((await session.whole).slice(first,end),hash);
       try{return await routes.verify(await routes.read(key,size,signal,note,range),hash);}
       catch(e){
         if(!e.rangeIgnored||signal.aborted)throw e;
         // Some static hosts send a whole file for Range. Read it once before play.
-        if(!session.whole)session.whole=routes.read(f.file,f.bytes,session.ctrl.signal,()=>{});
+        if(!session.whole){
+          const fullController=new AbortController();
+          const stop=()=>fullController.abort();
+          session.stopWhole=stop;session.ctrl.signal.addEventListener('abort',stop,{once:true});
+          session.whole=routes.read(f.file,f.bytes,fullController.signal,()=>{}).finally(()=>{
+            session.ctrl.signal.removeEventListener('abort',stop);session.stopWhole=null;
+          });
+        }
         const bytes=(await session.whole).slice(first,end);
         return routes.verify(bytes,hash);
       }
@@ -81,7 +89,7 @@ window.createStageFilm=function(formats,cacheName,width,height){
     check(session);
     const blob=new Blob(blocks,{type:'video/mp4'});
     if(blob.size!==f.bytes||state.verified!==f.bytes)throw Error('整段视频未完整下载');
-    complete=blob;blocks=[];session.whole=null;
+    complete=blob;blocks=[];session.stopWhole?.();session.whole=null;
     return blob;
   }
   function attach(session,url){
