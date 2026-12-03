@@ -79,7 +79,7 @@
   function warmSplashes(){
     if(!splashLoad)splashLoad=WebArt.load('splashes').then(()=>{
       for(const {file} of extraManifest.splash_frames)extraImages[file]=WebArt.surface('extra/'+file);
-    }).catch(()=>{splashLoad=null;});
+    }).catch(error=>{splashLoad=null;throw error;});
     return splashLoad;
   }
 

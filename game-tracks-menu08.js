@@ -48,7 +48,6 @@ settings.offsetMs=settingNumber(settings.offsetMs,DEFAULTS.offsetMs,-200,200);
 settings.scrollMultiplier=Math.round(settingNumber(settings.scrollMultiplier,DEFAULTS.scrollMultiplier,.5,2)*20)/20;
 settings.failureSound=['mode','off','on'].includes(settings.failureSound)?settings.failureSound:'mode';
 let data,engine,ready=false,phase='menu',autoplay=false,practice=false,lastState=null,highestCombo=0;
-let pendingMode=null;
 const slots=new Map(),groups=()=>({ui:false,scene:false,chart:false,audio:false,effects:false});
 function createSlot(id,player){
  const spec=window.FNFTrackMenu.tracks[id];
@@ -72,11 +71,15 @@ function bindTrackView(slot){
  window.FnfUI=slot.ui||FNFTrackMenu.tracks['01'].ui;
 }
 function releaseStage(slot){
- if(!slot.ready||!slot.scene?.releaseStage)return;
+ if(slot.preparation&&!slot.ready){
+  slot.cancelled=true;slot.audio.cancelDownload();FNFTrackMenu.tracks[slot.id].art?.cancel();
+ }
+ if(!slot.scene?.releaseStage)return;
+ const completed=slot.ready;
  slot.scene.releaseStage();
  slot.ready=false;
  slot.cacheChecked=false;
- slot.resumeStage=true;
+ slot.resumeStage=completed;
 }
 function bindMusic(s){
  const on=(event,fn)=>s.audio.addEventListener(event,()=>{if(s===activeSlot)fn();});
@@ -89,7 +92,7 @@ function bindMusic(s){
 window.selectTrackInPlace=function(id){
  if(phase!=='menu'||menuPage!=='song'||!window.FNFTrackMenu.tracks[id])return false;
  if(id===TRACK)return true;
- persist();activeSlot.scene?.pauseStage?.();releaseStage(activeSlot);audio.pause();audio.currentTime=0;pendingMode=null;clearPhysical();setExport(false);
+ persist();activeSlot.scene?.pauseStage?.();releaseStage(activeSlot);audio.pause();audio.currentTime=0;clearPhysical();setExport(false);
  sessionToken++;debugTime=null;exportEngine=null;engine=null;lastState=null;highestCombo=0;
  TRACK=id;const s=slots.get(id)||createSlot(id,null);activeSlot=s;audio=s.audio;s.datum=Difficulty.apply(id,'standard');
  window.LOCAL_TRACK=id;bindTrackView(s);
@@ -124,12 +127,13 @@ function scheduleFrame(){
   (phase==='calibrating'&&calibrationStatus==='running');
  if(!frameRequest&&running)frameRequest=requestAnimationFrame(loop);
 }
+function otherDownload(){return [...slots.values()].some(s=>s!==activeSlot&&s.preparation);}
 function updateControls(){
  scheduleFrame();
  document.body.dataset.phase=phase;const active=['playing','paused','countdown','starting'].includes(phase);
  $('pause').disabled=!active;$('pause').setAttribute('aria-label',phase==='paused'?'继续演奏':'暂停');
  $('restart').disabled=!ready||['loading','menu','settings'].includes(phase);
- $('freeplay').disabled=phase!=='menu';$('start').disabled=phase!=='menu'||!ready;for(const b of document.querySelectorAll('[data-difficulty]'))b.disabled=phase!=='menu'||!ready;
+ $('freeplay').disabled=phase!=='menu';$('start').disabled=phase!=='menu'||!ready||otherDownload();for(const b of document.querySelectorAll('[data-difficulty]'))b.disabled=phase!=='menu'||!ready||otherDownload();
  document.querySelectorAll('[data-lane]').forEach(b=>b.disabled=!canHoldKeys()||autoplay);
  $('gameover-retry').disabled=phase==='retrying';$('gameover-menu').disabled=phase==='retrying';
  performanceDisplay.setPhase(phase);
@@ -137,7 +141,7 @@ function updateControls(){
 function canHoldKeys(){return ['playing','paused'].includes(phase)||(['countdown','starting'].includes(phase)&&countdownKind==='resume');}
 function menuSound(name){CourtSounds.play(name,{volume:.65});}
 function showMenuPage(view,withSound=true){
- pendingMode=null;menuPage=view;$('menu-overlay').dataset.view=view;
+ menuPage=view;$('menu-overlay').dataset.view=view;
  for(const name of ['home','song'])$(name+'-screen').hidden=name!==view;
  if(view==='song'){
   const art=document.querySelector('.court-print img');if(art&&!art.hasAttribute('src'))art.src=art.dataset.src;
@@ -245,12 +249,17 @@ function musicAdvancing(raw=songClock()){
  }
  return true;
 }
-// Checking a completed CacheStorage entry does not start a network download.
+const completeKey=s=>'fnf-full-download-v1/'+s.id+'/'+s.audio.element.dataset.sha256;
 async function restoreCachedTrack(){
  const slot=activeSlot;
  if(slot.ready||slot.preparation||slot.cacheChecked)return;
  slot.cacheChecked=true;
  try{
+  if(!slot.resumeStage){
+   if(localStorage.getItem(completeKey(slot))!=='1')return;
+   const film=FNFTrackMenu.tracks[slot.id].film;
+   if(film&&!await film.isCached())return;
+  }
   const cached=await slot.audio.readCached();
   if((!cached&&!slot.resumeStage)||slot.ready||slot.preparation)return;
   if(slot===activeSlot&&phase==='menu'&&menuPage==='song')void prepareAssets(cached);
@@ -294,9 +303,7 @@ function loadAmounts(){
  }
  const film=FNFTrackMenu.tracks[TRACK].film?.state;
  if(film){
-  total+=film.startBytes;
-  done+=film.ready?film.startBytes:film.native?
-    film.startBytes*Math.min(1,film.seconds/film.goal):Math.min(film.received,film.startBytes);
+  total+=film.size;done+=Math.min(film.received,film.size);
  }
  if(TRACK==='03'){
   total+=FNF_ART_BANDS.reduce((n,b)=>n+b.bytes,0);
@@ -305,21 +312,22 @@ function loadAmounts(){
  return {done:Math.min(done,total),total};
 }
 function showPreparation(){
- const visible=phase==='menu'&&menuPage==='song'&&!ready&&!!(preparation||preparationError);
+ const draining=ready&&otherDownload();
+ const visible=phase==='menu'&&menuPage==='song'&&(draining||!ready&&!!(preparation||preparationError));
  const dl=$('download-start'),hadFocus=dl===document.activeElement||$('retry')===document.activeElement;
  dl.hidden=ready||visible;
  dl.disabled=phase!=='menu'||!!preparation||ready;
- $('play-modes').hidden=!ready;
+ $('play-modes').hidden=!ready||draining;
  if(ready&&hadFocus&&menuPage==='song')$('start').focus({preventScroll:true});
  $('load-strip').hidden=!visible;
- if(ready){$('asset-progress').value=100;return;}
+ if(ready&&!draining){$('asset-progress').value=100;return;}
  const {done,total}=loadAmounts();
- $('download-size').textContent='开场约 '+(total/1e6).toFixed(1)+' MB';
+ $('download-size').textContent='全曲约 '+(total/1e6).toFixed(1)+' MB';
  if(!visible)return;
  const percent=Math.min(99,Math.floor(100*done/total));
  const meter=$('asset-progress');
  meter.value=percent;
- const label=preparationError|| (done>=total?'正在准备开场':'正在加载');
+ const label=preparationError||(draining?'正在结束上一首的加载':done>=total?'正在核验全曲':'正在加载');
  if($('load-phase').textContent!==label)$('load-phase').textContent=label;
  $('load-percent').hidden=!!preparationError;
  $('load-percent').textContent=percent+'%';
@@ -331,24 +339,34 @@ function trackPreparation(slot,name,promise){
   slot.groups[name]=true;if(slot===activeSlot){syncSlot(slot);showPreparation();}return value;
  });
 }
+async function settleDownloads(tasks){
+ const results=await Promise.allSettled(tasks),failure=results.find(r=>r.status==='rejected');
+ if(failure)throw failure.reason;
+}
 function prepareAssets(cachedBytes){
  const slot=activeSlot;
  if(slot.ready)return Promise.resolve(true);
  if(slot.preparation)return slot.preparation;
- slot.error='';slot.groups=groups();slot.resumeStage=false;
+ slot.error='';slot.groups=groups();slot.resumeStage=false;slot.cancelled=false;
  slot.audio.downloadProgress=null;slot.audio.downloadReceived=0;
  slot.preparation=Promise.resolve().then(async()=>{
   const player=slot.audio;
   if(FNFTrackMenu.tracks[slot.id].chartPack)await FNFTrackMenu.tracks[slot.id].chartPack.load();
+  if(slot.cancelled)throw Error('已切换曲目');
   const art=FNFTrackMenu.loadScene(slot.id).then(async track=>{
+   if(slot.cancelled)throw Error('已切换曲目');
    slot.datum=Difficulty.dataFor(slot.id,'standard');slot.scene=track.scene;slot.ui=track.ui;
-   await Promise.all([trackPreparation(slot,'ui',slot.ui.load('assets/ui/')),trackPreparation(slot,'scene',slot.scene.load('assets/'))]);
+   await settleDownloads([trackPreparation(slot,'ui',slot.ui.load('assets/ui/').then(()=>slot.ui.warmSplashes())),trackPreparation(slot,'scene',slot.scene.load('assets/'))]);
   });
-  const soundsReady=CourtSounds.warmup(['intro3','intro2','intro1','introGo','missnote1','missnote2','missnote3']);
-  await Promise.all([art,trackPreparation(slot,'chart',FNFTrackMenu.loadEasy(slot.id)),trackPreparation(slot,'audio',player.prepare(cachedBytes)),trackPreparation(slot,'effects',soundsReady)]);
+  const soundsReady=CourtSounds.warmup(Object.keys(FNF_EXTRA_ASSETS.sounds));
+  await settleDownloads([art,trackPreparation(slot,'chart',FNFTrackMenu.loadEasy(slot.id)),trackPreparation(slot,'audio',player.prepare(cachedBytes)),trackPreparation(slot,'effects',soundsReady)]);
+  if(slot.cancelled)throw Error('已切换曲目');
   const {datum,ui,scene}=slot;
-  if(!Number.isFinite(player.duration)||player.duration<datum.chart.duration-.25)throw new Error('乐曲文件未完整载入');
-  scene.configure(datum.chart);void CourtSounds.warmup(['fnf_loss_sfx','gameOver','gameOverEnd']);void ui.warmSplashes();
+  if(!player.fullFile||!Number.isFinite(player.duration)||player.duration<datum.chart.duration-.25)throw new Error('乐曲文件未完整载入');
+  const film=FNFTrackMenu.tracks[slot.id].film?.state;
+  if(film&&(!film.ready||film.verified!==film.size))throw Object.assign(Error('整段舞台未完整载入'),{stageLoad:true});
+  scene.configure(datum.chart);
+  try{localStorage.setItem(completeKey(slot),'1');}catch{}
   slot.ready=true;slot.runtimeError=null;
   if(slot===activeSlot){
    data=datum;bindTrackView(slot);
@@ -359,20 +377,19 @@ function prepareAssets(cachedBytes){
   return true;
  }).catch(e=>{
   slot.runtimeError=String(e.message||e);
-  slot.error=e.stageLoad?'视频加载失败':e.artLoad?'画面加载失败':e.chartLoad?'谱面加载失败':'加载失败';
+  slot.error=slot.cancelled?'':e.stageLoad?'视频加载失败':e.artLoad?'画面加载失败':e.chartLoad?'谱面加载失败':'加载失败';
   slot.ready=false;return false;
  })
- .finally(()=>{slot.preparation=null;if(slot===activeSlot){syncSlot(slot);showPreparation();updateControls();}});
+ .finally(()=>{slot.preparation=null;syncSlot(activeSlot);showPreparation();updateControls();});
  syncSlot(slot);showPreparation();return slot.preparation;
 }
 function start(auto=false,repeat=false,practiceChoice=false){
  const slot=activeSlot;
- if(!slot.ready||slot.id!==FNFTrackMenu.selected()||!engine)return;
+ if(!slot.ready||otherDownload()||slot.id!==FNFTrackMenu.selected()||!engine)return;
  sessionToken++;
  bindTrackView(slot);CourtSounds.selectMusic(slot.audio);
  audio.pause();audio.currentTime=0;CourtSounds.stop();debugTime=null;setExport(false);clearPhysical();
  void CourtSounds.unlock();resetMusicWatch();performanceDisplay.resetRound();
- void slot.ui.warmSplashes();
  if(!repeat){autoplay=!!auto;practice=!auto&&!!practiceChoice;}
  highestCombo=0;feedbackCursor=0;engine.reset({autoplay,practice,ghostTapping:false});
  lastState=engine.sample(0);phase='countdown';countdownKind='opening';countStart=countLastWall=now();countFrozen=null;countStep=0;goStart=null;failLoopStarted=false;failurePaused=false;
@@ -569,14 +586,8 @@ document.querySelectorAll('[data-lane]').forEach(button=>{
 window.addEventListener('pointerup',liftTouch);
 window.addEventListener('pointercancel',liftTouch);
 function startPerformance(asPractice){
- if(phase!=='menu'||menuPage!=='song'||!ready)return;
- void CourtSounds.unlock();
- if(ready){pendingMode=null;start(false,false,asPractice);return;}
- pendingMode=asPractice;
- void prepareAssets().then(ok=>{
-  if(!ok||pendingMode===null||phase!=='menu'||menuPage!=='song')return;
-  const choice=pendingMode;pendingMode=null;start(false,false,choice);
- });
+ if(phase!=='menu'||menuPage!=='song'||!ready||otherDownload())return;
+ void CourtSounds.unlock();start(false,false,asPractice);
 }
 $('download-start').onclick=()=>{if(phase==='menu'&&menuPage==='song'&&!ready){void CourtSounds.unlock();void prepareAssets();}};
 $('start').onclick=()=>startPerformance(false);
@@ -596,7 +607,7 @@ $('calibration-tap').addEventListener('pointerdown',e=>{if(e.button!==0||e.isPri
 $('calibration-tap').onclick=e=>{if(e.detail===0)calibrationTap();};
 $('failure-sound').onchange=()=>{settings.failureSound=['mode','off','on'].includes($('failure-sound').value)?$('failure-sound').value:'mode';applySettings();};
 document.querySelectorAll('[data-bind]').forEach(b=>b.onclick=()=>{bindingLane=Number(b.dataset.bind);settingsForm();$('key-status').textContent='请按新的字母或数字键，Esc取消。';});
-$('retry').onclick=()=>pendingMode===null?prepareAssets():startPerformance(pendingMode);for(const b of document.querySelectorAll('.overlay button'))b.addEventListener('click',()=>{if(!b.classList.contains('track-card')&&!b.id.startsWith('calibration-')&&!['start','practice-start','gameover-retry','settings-open','settings-close','freeplay','song-back','resume','restart','again'].includes(b.id))menuSound(['pause-menu','result-menu','gameover-menu'].includes(b.id)?'cancelMenu':'confirmMenu');});
+$('retry').onclick=()=>prepareAssets();for(const b of document.querySelectorAll('.overlay button'))b.addEventListener('click',()=>{if(!b.classList.contains('track-card')&&!b.id.startsWith('calibration-')&&!['start','practice-start','gameover-retry','settings-open','settings-close','freeplay','song-back','resume','restart','again'].includes(b.id))menuSound(['pause-menu','result-menu','gameover-menu'].includes(b.id)?'cancelMenu':'confirmMenu');});
 function loop(frameTime){
  frameRequest=0;
  const live=debugTime===null,measuring=performanceDisplay.wantsSample(phase,live);

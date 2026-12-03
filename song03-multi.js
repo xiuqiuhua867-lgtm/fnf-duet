@@ -54,7 +54,11 @@ function loadArt(){
   const failed=results.find(result=>result.status==='rejected');
   if(failed){loading=null;throw failed.reason;}
  });
- return Promise.all([loading,video.load()]).then(()=>{ready=true;});
+ return Promise.allSettled([loading,video.load()]).then(results=>{
+  const failure=results.find(r=>r.status==='rejected');
+  if(failure)throw failure.reason;
+  ready=true;
+ });
 }
 function find(arr,t,get){let l=0,r=arr.length;while(l<r){const m=(l+r)>>>1;if(get(arr[m])<=t)l=m+1;else r=m;}return l-1;}
 function spr(ctx,k,x,y,w=null,h=null){

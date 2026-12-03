@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  const clips = new Map(), loading = new Map(), elements = new Map();
+  const clips = new Map(), loading = new Map(), elements = new Map(), clipURLs = new Map();
   const active = new Set(), history = [];
   let files = {}, base = '', master = .45, context = null, unavailable = false, music = null;
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -111,10 +111,13 @@
     return bytes;
   }
 
-  async function downloadWithBackup(mirrorURL,url,size,sha256,progress) {
+  async function downloadWithBackup(mirrorURL,url,size,sha256,progress,signal) {
     const stop=new AbortController(),counts=[0,0];
+    if(signal?.aborted)throw new Error('下载已暂停');
     let wake, previous=0;
     const waitForBackup=new Promise(resolve=>{wake=resolve;});
+    const cancel=()=>{stop.abort();wake();};
+    signal?.addEventListener('abort',cancel,{once:true});
     const note=(side,n)=>{
       if(stop.signal.aborted)return;
       counts[side]=n;
@@ -135,16 +138,16 @@
       progress(size,size);
       return bytes;
     } finally {
-      clearInterval(timer);stop.abort();wake();
+      clearInterval(timer);signal?.removeEventListener('abort',cancel);stop.abort();wake();
     }
   }
 
-  async function fetchSong(url, size, sha256, progress) {
+  async function fetchSong(url, size, sha256, progress,signal) {
     if (!(size > 0)) return fetchBytes(url);
     const file = location.hostname === 'xiuqiuhua867-lgtm.github.io' && cloudSongs[sha256];
     const bytes=file && typeof AbortController==='function' && typeof Promise.any==='function'
-      ? await downloadWithBackup(cloudAudio+file+'?alt=media',url,size,sha256,progress)
-      : await readSongFile(url,size,sha256,progress,false);
+      ? await downloadWithBackup(cloudAudio+file+'?alt=media',url,size,sha256,progress,signal)
+      : await readSongFile(url,size,sha256,progress,false,signal);
     // Keep the original cache key, also for downloads completed through the mirror.
     if (typeof caches !== 'undefined'){
       const response=new Response(bytes,{headers:{'Content-Type':'audio/mp4'}});
@@ -337,6 +340,7 @@
       if (this.prepared) return Promise.resolve();
       if (this.preparation) return this.preparation;
       this.preparation = (async () => {
+        this.downloadController=new AbortController();
         const url = this.element.dataset.src;
         this.downloadProgress=null;this.downloadReceived=0;this.downloadTotal=Number(this.element.dataset.bytes)||0;
         const ctx = audioContext();
@@ -348,7 +352,7 @@
             if(percent!==this.downloadProgress){this.downloadProgress=percent;this.emit('progress');}
           };
           const cached=cachedBytes||await this.readCached();
-          const bytes=cached||await fetchSong(url,this.downloadTotal,this.element.dataset.sha256,progress);
+          const bytes=cached||await fetchSong(url,this.downloadTotal,this.element.dataset.sha256,progress,this.downloadController.signal);
           if(cached)progress(bytes.byteLength,bytes.byteLength);
           this.fullFile = true;
           if (ctx) {
@@ -373,12 +377,15 @@
             }
           }
         }
-        this.fullFile = false;
+        if (location.protocol !== 'file:') throw new Error('完整乐曲未能载入或解码');
         await this.prepareNative(url);
+        this.fullFile = true;
         this.prepared = true;
-      })().finally(() => { this.preparation = null; });
+      })().finally(() => { this.preparation = null; this.downloadController=null; });
       return this.preparation;
     }
+
+    cancelDownload() { this.downloadController?.abort(); }
 
     stopBuffer() {
       const source = this.source, gain = this.gain;
@@ -460,9 +467,11 @@
   function nativeElement(name) {
     if (!hasOwn(files, name)) return null;
     if (!elements.has(name)) {
+      const url=clipURLs.get(name)||(location.protocol==='file:'?base+files[name]:null);
+      if(!url)return null;
       const audio = new Audio();
       audio.preload = 'none';
-      audio.src = base + files[name];
+      audio.src = url;
       elements.set(name, audio);
     }
     return elements.get(name);
@@ -471,29 +480,45 @@
   function clip(name, priority='auto') {
     if (clips.has(name)) return Promise.resolve(clips.get(name));
     if (loading.has(name)) return loading.get(name);
-    const ctx = audioContext();
-    if (!ctx || !hasOwn(files, name)) return Promise.resolve(null);
-    const task = fetchBytes(base + files[name],priority).then(bytes => decode(ctx, bytes))
-      .then(buffer => { clips.set(name, buffer); return buffer; })
-      .catch(() => null).finally(() => loading.delete(name));
+    if (elements.get(name)?.readyState>=2)return Promise.resolve(null);
+    if (!hasOwn(files,name))return Promise.reject(Error('音效不存在'));
+    const task=(async()=>{
+      if(location.protocol!=='file:'){
+        const url=base+files[name],spec=root.FNF_EFFECT_FILES[url];
+        const bytes=root.FNFMediaRoutes&&spec
+          ? await root.FNFMediaRoutes.read(url,spec.bytes,new AbortController().signal,()=>{})
+          : await fetchBytes(url,priority);
+        if(!spec||!await validSong(bytes,spec.bytes,spec.hash))throw Error('音效未完整下载');
+        if(!clipURLs.has(name))clipURLs.set(name,URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'})));
+        const ctx=audioContext();
+        if(ctx){
+          try{
+            const buffer=await decode(ctx,bytes);
+            if(buffer?.duration>0){clips.set(name,buffer);return buffer;}
+          }catch{/* Use the same complete local file with the native decoder. */}
+        }
+      }
+      const el=nativeElement(name);
+      await new Promise((resolve,reject)=>{
+        function finish(error){
+          clearTimeout(timer);el.removeEventListener('loadeddata',ready);el.removeEventListener('error',bad);
+          error?reject(error):resolve();
+        }
+        const ready=()=>finish(),bad=()=>finish(Error('音效未能解码'));
+        const timer=setTimeout(bad,20000);
+        el.addEventListener('loadeddata',ready);el.addEventListener('error',bad);
+        el.preload='auto';el.load();
+      });
+      return null;
+    })().finally(()=>loading.delete(name));
     loading.set(name, task);
     return task;
   }
-
-  function preloadNative(name){
-    const sound=nativeElement(name);
-    if(sound&&sound.preload!=='auto'){sound.preload='auto';sound.load();}
-  }
-
   function warmup(names, priority='auto') {
-    if (audioContext() && typeof fetch === 'function' && location.protocol !== 'file:') {
-      return Promise.all(names.map(async name=>{
-        const buffer=await clip(name,priority);
-        if(!buffer)preloadNative(name);
-      }));
-    }
-    for (const name of names)preloadNative(name);
-    return Promise.resolve();
+    return Promise.allSettled(names.map(name=>clip(name,priority))).then(results=>{
+      const failure=results.find(r=>r.status==='rejected');
+      if(failure)throw failure.reason;
+    });
   }
 
   function detach(voice) {
@@ -573,7 +598,10 @@
         }).catch(() => { if (voice.generation === generation) remove(voice); });
       return;
     }
-    startNativeVoice(voice, generation);
+    if(elements.has(voice.name)||clipURLs.has(voice.name)||location.protocol==='file:')startNativeVoice(voice, generation);
+    else void clip(voice.name).then(()=>{
+      if(active.has(voice)&&!voice.paused&&voice.generation===generation)startNativeVoice(voice,generation);
+    }).catch(()=>remove(voice));
   }
 
   function stop(channel) {

@@ -23,7 +23,7 @@
        tracks[id].chartPack=window.createChartPack(id,window.FNF_CHART_PACKS[id]);
    }
  }
- const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'five-film01','song04.js':'stage69-web02','song05.js':'concert64-web02'};
+ const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'full-film03','song04.js':'stage69-web02','song05.js':'concert64-web02'};
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{

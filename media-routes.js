@@ -15,7 +15,8 @@
       arm(75000);
       const response=await fetch(url,{signal:controller.signal,credentials:'omit',headers:range?{Range:range.header}:{}});
       if(range){
-        if(response.status!==206||response.headers.get('Content-Range')!==range.expected)throw Error('视频分段范围无效');
+        if(response.status!==206||response.headers.get('Content-Range')!==range.expected)
+          throw Object.assign(Error('视频分段范围无效'),{rangeIgnored:response.status===200});
       }else if(!response.ok)throw Error('资源下载失败');
       if(!response.body?.getReader){
         arm(60000);
@@ -95,7 +96,7 @@
     const packs=root.FNF_TRACK_ART_PACKS[id],images=new Map(),received=new Array(packs.length).fill(0);
     const pieces=new Map(),originalBytes=new Map();
     const size=packs.reduce((n,p)=>n+p.bytes,0),members=new Set(packs.flatMap(p=>p.files.map(f=>f[0])));
-    let task,notify=0;
+    let task,controller,notify=0;
     function progress(i,n){
       received[i]=n;
       if(!notify)notify=requestAnimationFrame(()=>{notify=0;root.dispatchEvent(new Event('track-resource-progress'));});
@@ -147,16 +148,17 @@
       for(const [url,length] of pack.files){bytes.set(new Uint8Array(originalBytes.get(url)),at);at+=length;}
       return decodePack(pack,await verify(bytes.buffer,pack.hash),signal);
     }
-    async function load(){
+    async function load(signal){
       const remaining=packs.map((p,i)=>[p,i]).filter(([p])=>!images.has(p.files[0][0]));
       let next=0;
       async function worker(){
         while(next<remaining.length){
+          if(signal.aborted)throw aborted();
           const [pack,i]=remaining[next++],update=n=>progress(i,n);
           const origin=(signal,note)=>originals(pack,signal,note);
           let decoded;
-          if(hosted)decoded=await race((signal,note)=>packed(pack,signal,note),origin,update);
-          else decoded=await origin(new AbortController().signal,update);
+          if(hosted)decoded=await race((s,note)=>packed(pack,s,note),origin,update,signal);
+          else decoded=await origin(signal,update);
           for(const [url,img] of decoded)images.set(url,img);
           for(const [,hash] of pack.pieces||[[pack.bytes,pack.hash]])pieces.delete(hash);
           for(const [url] of pack.files)originalBytes.delete(url);
@@ -168,6 +170,13 @@
       if(failure)throw Object.assign(Error('画面加载失败'),{artLoad:true,cause:failure.reason});
     }
     return {size,has:url=>members.has(url),get bytes(){return received.reduce((a,b)=>a+b,0);},image:url=>images.get(url),
-      load(){if(!task)task=load().catch(e=>{task=null;throw e;});return task;}};
+      cancel(){controller?.abort();},
+      load(){
+        if(!task){
+          controller=new AbortController();
+          task=load(controller.signal).catch(e=>{task=null;throw e;}).finally(()=>{controller=null;});
+        }
+        return task;
+      }};
   };
 })(window);

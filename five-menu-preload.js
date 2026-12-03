@@ -5,7 +5,7 @@
   if (!sound || !manifest) return;
   sound.load(manifest, 'assets/extra/');
   const menu=['confirmMenu','cancelMenu','scrollMenu'];
-  void sound.warmup(menu,'high');
+  void sound.warmup(menu,'high').catch(()=>{});
   // Gameplay sounds are warmed by the level loader; menu interactions have priority here.
 
   // Fetch and decode at entry. Mobile browsers may require a gesture to resume output.
