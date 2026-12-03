@@ -286,6 +286,7 @@ function loadAmounts(){
  for(const [group,files] of Object.entries(groups)){
   for(const [file,bytes] of Object.entries(files)){
    if(art?.has(file))continue;
+   if(file==='assets/packed/hud.webp'&&art?.has('assets/countdown/go.webp'))continue;
    if(chartPack&&(file==='song'+TRACK+'.js'||file.endsWith('/data.js')||file.endsWith('/easy.js')))continue;
    total+=bytes;
    if(prepGroups[group]||finishedFiles.has(file))done+=bytes;

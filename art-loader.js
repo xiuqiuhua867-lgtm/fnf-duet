@@ -58,7 +58,13 @@
     if(tasks.has(group))return tasks.get(group);
     const routes=root.FNFMediaRoutes;
     const mirror=group==='hud'&&routes?.hosted?routes.address('hud-a8521f809469.webp'):null;
-    const task=image('assets/packed/'+atlas.sheets[group],mirror,mirror?60000:25000).then(element=>{
+    const file='assets/packed/'+atlas.sheets[group];
+    let request;
+    if(mirror&&routes.decode&&typeof AbortController==='function'){
+      const fetchImage=(url,signal,note)=>routes.read(url,785368,signal,note).then(bytes=>routes.decode(bytes,file));
+      request=routes.race((sig,note)=>fetchImage(mirror,sig,note),(sig,note)=>fetchImage(file,sig,note),()=>{});
+    }else request=image(file,mirror,mirror?60000:25000);
+    const task=request.then(element=>{
       pages.set(group,element);return element;
     }).catch(e=>{tasks.delete(group);throw e;});
     tasks.set(group,task);

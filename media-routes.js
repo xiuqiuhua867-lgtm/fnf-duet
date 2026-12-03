@@ -58,7 +58,7 @@
       return await Promise.any([a,b]);
     }finally{clearTimeout(timer);cancel();kick();signal?.removeEventListener('abort',cancel);}
   }
-  root.FNFMediaRoutes={hosted,address,read,verify,race};
+  root.FNFMediaRoutes={hosted,address,read,verify,race,decode};
   root.createChartPack=function(id,spec){
     let task,received=0;
     async function load(){

@@ -177,9 +177,12 @@
       return {notesDrawn:heads,sustainDrawn:tails,health:display.health,iconStates:display.iconStates};
     }
     track.ui={
-      async load(base){await Promise.all([load(),shared.loadCountdown(base)]);return track.ui;},
+      async load(base){
+        await Promise.all([load(),track.art?.has('assets/countdown/go.webp')?undefined:shared.loadCountdown(base)]);
+        return track.ui;
+      },
       configure(options){configure(options);return track.ui;},draw:drawUI,lanePosition,
-      displayHealth:s=>shared.displayHealth(s),getExtraImage:n=>shared.getExtraImage(n),
+      displayHealth:s=>shared.displayHealth(s),getExtraImage:n=>track.art?.image('assets/countdown/'+n+'.webp')||shared.getExtraImage(n),
       warmSplashes:()=>Promise.resolve(),get ready(){return ready;}
     };
   };
