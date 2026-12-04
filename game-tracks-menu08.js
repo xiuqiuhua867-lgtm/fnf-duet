@@ -211,7 +211,10 @@ function consumeFeedback(state){
  while(first>0&&events[first-1].seq>feedbackCursor)first--;
  for(let i=first;i<events.length;i++){const e=events[i];feedbackCursor=e.seq;
   if(e.side!==1||state.time-e.at>.20||state.time<e.at||phase!=='playing')continue;
-  if(['miss','ghost','drop'].includes(e.type)&&failureAudioEnabled())CourtSounds.play('missnote'+(1+e.seq%3),{volume:.50,channel:'failure-miss'});
+  if(['miss','ghost','drop'].includes(e.type)&&failureAudioEnabled()){
+   const volume=TRACK==='05' ? .8 : .5;
+   CourtSounds.play('missnote'+(1+e.seq%3),{volume,channel:'failure-miss'});
+  }
  }
 }
 function resetMusicWatch(){

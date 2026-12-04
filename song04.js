@@ -1072,8 +1072,16 @@ paint58=function(t,s){
  }else priorPaint65(t,s)
 };
 
+let playerMiss=false;
 function actor(role,t,recent,snapshot){
  if(role==='Ui')return actorUi(t,recent,snapshot);
+ if(playerMiss){
+   const key='actor1_miss',frame=A[key],anchor=M.anchors[key];
+   const scale=649/frame[3],x=1230,y=908;
+   spr(ctx,key,x-anchor[0]*scale,y-anchor[1]*scale,frame[2]*scale,649);
+   for(let i=0;i<3;i++)round(ctx,x+26+i*14,y-672+i*4,6,32-i*5,3,'#47345e');
+   return 'Teto_miss';
+ }
  const beat=((t-.204)%.375+.375)%.375;
  let d='idle',k=beat<.06?'A':beat<.12?'B':'C';
  if(recent){
@@ -1212,6 +1220,7 @@ track.scene = {
   draw(context, time, poses, state) {
     return scaled(context, () => {
       const t = Math.max(0, time);
+      playerMiss=poses?.sekai==='miss';
       paint58(t, state);
       const states = ['Ui','Teto'].map((role, side) => actor(role,t,state.recentHeads[side],state));
       return {states};

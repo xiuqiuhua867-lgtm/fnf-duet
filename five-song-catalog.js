@@ -23,7 +23,7 @@
        tracks[id].chartPack=window.createChartPack(id,window.FNF_CHART_PACKS[id]);
    }
  }
- const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'full-film04','song04.js':'stage69-web02','song05.js':'guitar-defeat03'};
+ const versions={'song02-menu07.js':'mobile-inline01','song03-multi.js':'full-film04','song04.js':'stage69-miss03','song05.js':'guitar-miss04'};
  const scripts=new Map();
  function loadScript(file){
   if(!scripts.has(file))scripts.set(file,new Promise((resolve,reject)=>{
@@ -1174,8 +1174,16 @@ paint58=function(t,s){
  }else priorPaint65(t,s)
 };
 
+let playerMiss=false;
 function actor(role,t,recent,snapshot){
  if(role==='Ui')return actorUi(t,recent,snapshot);
+ if(playerMiss){
+   const key='actor1_miss',frame=A[key],anchor=M.anchors[key];
+   const scale=649/frame[3],x=1230,y=908;
+   spr(ctx,key,x-anchor[0]*scale,y-anchor[1]*scale,frame[2]*scale,649);
+   for(let i=0;i<3;i++)round(ctx,x+26+i*14,y-672+i*4,6,32-i*5,3,'#47345e');
+   return 'Teto_miss';
+ }
  const beat=((t-.204)%.375+.375)%.375;
  let d='idle',k=beat<.06?'A':beat<.12?'B':'C';
  if(recent){
@@ -1314,6 +1322,7 @@ track.scene = {
   draw(context, time, poses, state) {
     return scaled(context, () => {
       const t = Math.max(0, time);
+      playerMiss=poses?.sekai==='miss';
       paint58(t, state);
       const states = ['Ui','Teto'].map((role, side) => actor(role,t,state.recentHeads[side],state));
       return {states};
@@ -1396,7 +1405,7 @@ track.ui = {
     const camera=new DataView(bytes.buffer);
     const settings={downscroll:false,scrollSpeed:870};
     const files=[...art.actors.map(a=>a.file),'notes.webp','faces.webp','bar-hime.webp','bar-hina.webp','headstock.webp'];
-    const defeatFile='guitar-defeat-full.webp';
+    const defeatFile='guitar-defeat-full.webp',missFile='hina-miss.webp';
     const images={},pending=new Map();
     let ready=false,poseChart,notesById,defeatArt;
     const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
@@ -1415,23 +1424,23 @@ track.ui = {
       const defeat=loadImage(defeatFile).then(()=>{
         if(!defeatArt)defeatArt=createDefeatArt(images[defeatFile]);
       });
+      const miss=loadImage(missFile);
       if(track.art){
-        await Promise.all([film,defeat,track.art.load()]);
+        await Promise.all([film,defeat,miss,track.art.load()]);
         for(const file of files)images[file]=track.art.image('assets/song05/'+file);
-      }else await Promise.all([film,defeat,...files.map(loadImage)]);
+      }else await Promise.all([film,defeat,miss,...files.map(loadImage)]);
       ready=true;
     }
     function idle(t){
       const phase=((t-origin)/beat%1+1)%1;
       return phase<.42?'idleB':'idleA';
     }
-    function pose(side,t,state,input){
+    function pose(side,t,state){
       if(!state||t<0)return idle(t);
       if(poseChart!==media.chart){
         poseChart=media.chart;
         notesById=new Map(poseChart.events.map(n=>[n.id,n]));
       }
-      if(input==='miss')return 'idleB';
       const hit=state.recentHeads?.[side],n=hit&&notesById.get(hit.id);
       if(!n||t<hit.t)return idle(t);
       const judged=state.noteStates.get(n.id);
@@ -1453,14 +1462,23 @@ track.ui = {
       ctx.fillStyle='#28252d';ctx.fillRect(0,0,width,height);
       if(video.element.readyState>=2)ctx.drawImage(video.element,0,0,width,height);
       if(ready&&t<end){
-        const left=pose(0,t,state,inputs?.joucho),right=pose(1,t,state,inputs?.sekai);
+        const missed=inputs?.sekai==='miss';
+        const left=pose(0,t,state),right=missed?'idleB':pose(1,t,state);
         ctx.globalAlpha=visibility(t);
         applyCamera(ctx,t);
         const shadow=t<finale?'shadow':'warmShadow',sprite=t<finale?'stage':'live';
         drawActor(ctx,0,left,shadow);drawActor(ctx,1,right,shadow);
         drawActor(ctx,0,left,sprite);
-        if(inputs?.sekai==='miss')ctx.filter='saturate(.55) brightness(.86)';
-        drawActor(ctx,1,right,sprite);
+        if(missed){
+          ctx.filter=t<finale?'saturate(.8) brightness(.94)':'sepia(.17) saturate(.8) brightness(.92)';
+          ctx.drawImage(images[missFile],730,241);
+          ctx.filter='none';
+          ctx.fillStyle='#45425e';ctx.strokeStyle='#eee1d9';ctx.lineWidth=1.25;
+          for(let i=0;i<3;i++){
+            ctx.beginPath();ctx.roundRect(865+i*10,227+i*3,4,20-i*3,2);
+            ctx.stroke();ctx.fill();
+          }
+        }else drawActor(ctx,1,right,sprite);
       }
       ctx.restore();
     }

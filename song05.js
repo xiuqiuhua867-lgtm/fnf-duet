@@ -10,7 +10,7 @@
     const camera=new DataView(bytes.buffer);
     const settings={downscroll:false,scrollSpeed:870};
     const files=[...art.actors.map(a=>a.file),'notes.webp','faces.webp','bar-hime.webp','bar-hina.webp','headstock.webp'];
-    const defeatFile='guitar-defeat-full.webp';
+    const defeatFile='guitar-defeat-full.webp',missFile='hina-miss.webp';
     const images={},pending=new Map();
     let ready=false,poseChart,notesById,defeatArt;
     const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
@@ -29,23 +29,23 @@
       const defeat=loadImage(defeatFile).then(()=>{
         if(!defeatArt)defeatArt=createDefeatArt(images[defeatFile]);
       });
+      const miss=loadImage(missFile);
       if(track.art){
-        await Promise.all([film,defeat,track.art.load()]);
+        await Promise.all([film,defeat,miss,track.art.load()]);
         for(const file of files)images[file]=track.art.image('assets/song05/'+file);
-      }else await Promise.all([film,defeat,...files.map(loadImage)]);
+      }else await Promise.all([film,defeat,miss,...files.map(loadImage)]);
       ready=true;
     }
     function idle(t){
       const phase=((t-origin)/beat%1+1)%1;
       return phase<.42?'idleB':'idleA';
     }
-    function pose(side,t,state,input){
+    function pose(side,t,state){
       if(!state||t<0)return idle(t);
       if(poseChart!==media.chart){
         poseChart=media.chart;
         notesById=new Map(poseChart.events.map(n=>[n.id,n]));
       }
-      if(input==='miss')return 'idleB';
       const hit=state.recentHeads?.[side],n=hit&&notesById.get(hit.id);
       if(!n||t<hit.t)return idle(t);
       const judged=state.noteStates.get(n.id);
@@ -67,14 +67,23 @@
       ctx.fillStyle='#28252d';ctx.fillRect(0,0,width,height);
       if(video.element.readyState>=2)ctx.drawImage(video.element,0,0,width,height);
       if(ready&&t<end){
-        const left=pose(0,t,state,inputs?.joucho),right=pose(1,t,state,inputs?.sekai);
+        const missed=inputs?.sekai==='miss';
+        const left=pose(0,t,state),right=missed?'idleB':pose(1,t,state);
         ctx.globalAlpha=visibility(t);
         applyCamera(ctx,t);
         const shadow=t<finale?'shadow':'warmShadow',sprite=t<finale?'stage':'live';
         drawActor(ctx,0,left,shadow);drawActor(ctx,1,right,shadow);
         drawActor(ctx,0,left,sprite);
-        if(inputs?.sekai==='miss')ctx.filter='saturate(.55) brightness(.86)';
-        drawActor(ctx,1,right,sprite);
+        if(missed){
+          ctx.filter=t<finale?'saturate(.8) brightness(.94)':'sepia(.17) saturate(.8) brightness(.92)';
+          ctx.drawImage(images[missFile],730,241);
+          ctx.filter='none';
+          ctx.fillStyle='#45425e';ctx.strokeStyle='#eee1d9';ctx.lineWidth=1.25;
+          for(let i=0;i<3;i++){
+            ctx.beginPath();ctx.roundRect(865+i*10,227+i*3,4,20-i*3,2);
+            ctx.stroke();ctx.fill();
+          }
+        }else drawActor(ctx,1,right,sprite);
       }
       ctx.restore();
     }
