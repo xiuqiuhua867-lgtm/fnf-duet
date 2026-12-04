@@ -108,7 +108,7 @@ const M=root.SONG04_DATA,oldUI=root.FNFTrackMenu.tracks['01'].ui,W=1920,H=1080,D
 const INK='#1b1232',PAPER='#fff8e8',NAVY='#240c59',RED='#ff305e',BLUE='#3588fb',colors=['#ac78f3','#24cbe8','#aadd49','#ff5478'];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mod=(x,n)=>(x%n+n)%n,smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 let atlas,loading,ready=false,settings={downscroll:false,scrollSpeed:870};
-const rows=M.phrases,A=M.atlas,roots=[497,1423],beat=.375;
+const rows=M.phrases,A=M.atlas,roots=[497,1423],beat=.375,beatOrigin=M.chart.beatOrigin;
 const find=(arr,t,get)=>{let l=0,r=arr.length;while(l<r){const m=(l+r)>>>1;if(get(arr[m])<=t)l=m+1;else r=m;}return l-1};
 const rect=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
 const round=(c,x,y,w,h,r,col)=>{c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
@@ -397,7 +397,7 @@ function sideShade58(light=false){
  const h=ctx.createLinearGradient(1920,0,1320,0);h.addColorStop(0,light?'rgba(251,229,239,.75)':'rgba(22,13,40,.86)');h.addColorStop(.52,light?'rgba(251,229,239,.51)':'rgba(22,13,40,.61)');h.addColorStop(1,'rgba(22,13,40,0)');ctx.fillStyle=h;ctx.fillRect(1320,0,600,910)
 }
 function paintScene58(t,c){
- let a= ease58((t-c.start)/.28), beat=((t-.204)% .375+.375)%.375, pulse=Math.exp(-beat*18);
+ let a= ease58((t-c.start)/.28), beat=((t-beatOrigin)% .375+.375)%.375, pulse=Math.exp(-beat*18);
  let lite=false;
  if(c.type==='title'||c.type==='credits'||c.type==='end'||c.type==='count'){
   box58(0,0,1920,1080,P58.ink);
@@ -547,7 +547,7 @@ function base61(primary,light=false){
 }
 function answerToken61(q,x,y,n=1){rotated61(x,y,n*.04,()=>{paper61(82,86,K61.paper);symbol61(q.symbol,0,-3,48,K61.ink);text58(q.q,0,31,14,K61.ink,'Arial')})}
 function question61(t,c){
- const age=t-c.start,e=ease58(age/.32),pulse=Math.exp(-((t-.204)%.375+.375)% .375*20);
+ const age=t-c.start,e=ease58(age/.32),pulse=Math.exp(-((t-beatOrigin)%.375+.375)% .375*20);
  base61(c.type==='answer'?K61.red:'#57556e',false);
  rotated61(960,105,-.035,()=>{paper61(880,154);box58(-440,-77,158,154,K61.red);text58('Q.'+c.q,-361,-4,52,K61.paper,'Georgia');text58(c.title,74,-3,32,K61.ink,'Yu Gothic')});
  // The large answer sheet flips into place, then its icon becomes a small collected card.
@@ -565,7 +565,7 @@ function question61(t,c){
  sideShade58(false);
 }
 function chorus61(t,c){
- let age=t-c.start,e=ease58(age/.28),pulse=Math.exp(-(((t-.204)%.375+.375)%.375)*14),names=['PARTY','PUMPKIN','ZOMBIE'];
+ let age=t-c.start,e=ease58(age/.28),pulse=Math.exp(-(((t-beatOrigin)%.375+.375)%.375)*14),names=['PARTY','PUMPKIN','ZOMBIE'];
  let j=Math.max(0,names.indexOf(c.word)),color=c.color||K61.red;
  base61(color,false);
  // A cut-out poster rather than a full-screen repetition of the PV's rays.
@@ -663,7 +663,7 @@ cue62(131.267,'encore62',{word:'捕まえてみろよーっ！！',step:3});
 cue62(135.1,'end62');
 boundaries62.sort((a,b)=>a.start-b.start);
 chapter58=function(t){let r=boundaries62[0];for(const c of boundaries62){if(c.start>t)break;r=c}return r};
-function moment62(t,c){return {age:t-c.start,e:ease58((t-c.start)/.24),pulse:Math.exp(-(((t-.204)%beat62+beat62)%beat62)*18)}}
+function moment62(t,c){return {age:t-c.start,e:ease58((t-c.start)/.24),pulse:Math.exp(-(((t-beatOrigin)%beat62+beat62)%beat62)*18)}}
 function banner62(word,sub,color=K61.ink,light=false){
  rotated61(960,111,-.025,()=>{
   paper61(850,145,light?K61.paper:color);
@@ -1184,7 +1184,7 @@ function actor(role,t,recent,snapshot){
    for(let i=0;i<3;i++)round(ctx,x+26+i*14,y-672+i*4,6,32-i*5,3,'#47345e');
    return 'Teto_miss';
  }
- const beat=((t-.204)%.375+.375)%.375;
+ const beat=((t-beatOrigin)%.375+.375)%.375;
  let d='idle',k=beat<.06?'A':beat<.12?'B':'C';
  if(recent){
    const age=Math.max(0,t-recent.t),held=recent.hold>0 && t<recent.end && snapshot.noteStates.get(recent.id)?.held;
@@ -1200,7 +1200,7 @@ function actor(role,t,recent,snapshot){
    if(d==='idle'){
      const pulse=beat/.375;
      // Fast recoil, a readable standing rest, then prepare the next beat.
-     const beatIndex=Math.floor((t-.204)/.375);
+     const beatIndex=Math.floor((t-beatOrigin)/.375);
      const key=pulse<.41?(1+Math.cos(Math.PI*pulse/.41))*.5:
        pulse<.72?0:(1-Math.cos(Math.PI*(pulse-.72)/.28))*.5;
      const accentBeat=pulse>.72?beatIndex+1:beatIndex;
@@ -1218,7 +1218,7 @@ function actor(role,t,recent,snapshot){
  return id;
 }
 function actorUi(t,recent,snapshot){
- const beat=((t-.204)%.375+.375)%.375;
+ const beat=((t-beatOrigin)%.375+.375)%.375;
  let id='Ui_idle_'+(beat<.060?'A':beat<.120?'B':'C');
  if(recent){
    const age=Math.max(0,t-recent.t);
